@@ -147,10 +147,18 @@ static bool p4CanUninstall(uint8_t bus) {
   if (bus >= P4_CAN_COUNT) return false;
   p4CanOnline[bus] = false;
   if (!p4CanHandles[bus]) return true;
-  twai_status_info_t st = {};
-  if (twai_get_status_info_v2(p4CanHandles[bus], &st) != ESP_OK) return false;
-  if (st.state == TWAI_STATE_RUNNING && twai_stop_v2(p4CanHandles[bus]) != ESP_OK) return false;
-  if (st.state == TWAI_STATE_RECOVERING) return false;
+  const uint32_t waitStart = (uint32_t)millis();
+  for (;;) {
+    twai_status_info_t st = {};
+    if (twai_get_status_info_v2(p4CanHandles[bus], &st) != ESP_OK) return false;
+    if (st.state == TWAI_STATE_RUNNING) {
+      if (twai_stop_v2(p4CanHandles[bus]) != ESP_OK) return false;
+      break;
+    }
+    if (st.state != TWAI_STATE_RECOVERING) break;
+    if ((uint32_t)((uint32_t)millis() - waitStart) >= 1200u) return false;
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
   if (twai_driver_uninstall_v2(p4CanHandles[bus]) != ESP_OK) return false;
   p4CanHandles[bus] = nullptr;
   p4CanState[bus] = TWAI_STATE_STOPPED;

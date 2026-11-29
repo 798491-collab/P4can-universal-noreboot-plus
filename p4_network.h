@@ -212,14 +212,39 @@ static bool p4NetworkBeginWifi() {
   if (p4NetworkWifiStarted) return true;
   // Do not disconnect(true)/switch WiFi off: that tears down ESP-Hosted.
 #ifdef ARDUINO
+  static bool wifiPsHooked = false;
+  if (!wifiPsHooked) {
+    wifiPsHooked = true;
+    WiFi.onEvent([](arduino_event_id_t event, arduino_event_info_t info) {
+      (void)info;
+      switch (event) {
+        case ARDUINO_EVENT_WIFI_AP_START:
+        case ARDUINO_EVENT_WIFI_STA_START:
+        case ARDUINO_EVENT_WIFI_STA_CONNECTED:
+        case ARDUINO_EVENT_WIFI_STA_GOT_IP:
+        case ARDUINO_EVENT_WIFI_STA_DISCONNECTED:
+          WiFi.setSleep(false);
+          (void)esp_wifi_set_ps(WIFI_PS_NONE);
+          break;
+        default:
+          break;
+      }
+    });
+  }
   p4WifiRadioLoad();
-  const wifi_mode_t wantMode = p4UplinkWanted() ? WIFI_AP_STA : WIFI_AP;
+  WiFi.persistent(false);
+  WiFi.setAutoReconnect(false);
+  // 始终以纯 WIFI_AP 启动，保证 SoftAP 建网与手机发现零阻塞；
+  // 即使开启了 Wi-Fi 中继，也由 p4UpLoop() 在启动宽限期后按单信道微切片安全探测上游。
+  const wifi_mode_t wantMode = WIFI_AP;
 #else
-  const int wantMode = p4UplinkWanted() ? WIFI_AP : WIFI_AP;
+  const int wantMode = WIFI_AP;
 #endif
   if (!WiFi.mode(wantMode)) { p4NetworkPhase = P4_NET_WIFI_FAILED; return false; }
   p4NetworkWifiStarted = true;
 #ifdef ARDUINO
+  WiFi.setSleep(false);
+  (void)esp_wifi_set_ps(WIFI_PS_NONE);
   p4WifiApplyRadioSettings();
 #endif
   hostedGetHostVersion(&p4NetworkHostVersion[0], &p4NetworkHostVersion[1], &p4NetworkHostVersion[2]);

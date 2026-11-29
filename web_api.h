@@ -2335,6 +2335,7 @@ static String wifiApStatusJson() {
   j.reserve(ssid.length() + 280);
   JsonWriterArduino jw(j);
   jw.boolean("ok", true);
+  jw.string("fwVersion", FW_VERSION);
   jw.string("ssid", wifiApJsonEscape(ssid));
   jw.boolean("passwordIsDefault", password == "12345678");
   jw.string("ip", WiFi.softAPIP().toString());
@@ -2916,8 +2917,12 @@ static String otaStatusJson() {
 }
 
 static void httpOtaStatus() {
+    server.sendHeader("Connection", "close");
+    server.sendHeader("Cache-Control", "no-store");
     server.send(200, "application/json", otaStatusJson());
 }
+
+static uint32_t otaLastYieldBytes = 0;
 
 static void httpOtaUpload() {
     HTTPUpload &up = server.upload();
@@ -2925,7 +2930,7 @@ static void httpOtaUpload() {
     if (up.status == UPLOAD_FILE_START) {
         // WebServer resets this client to 5 s before parsing. Set the payload
         // read's idle timeout here, without changing other HTTP requests.
-        server.client().setTimeout(30000);
+        server.client().setTimeout(45000);
         ++otaAttempt;
         otaUploadEnded = false;
         otaInProgress = true;
@@ -2933,15 +2938,28 @@ static void httpOtaUpload() {
         otaError      = false;
         otaBytes      = 0;
         otaTotal      = 0;
+        otaLastYieldBytes = 0;
         otaStage      = "begin";
         otaUpdateError = 0;
         otaErrMsg[0]  = '\0';
         P4CAN_SERIAL_PRINTF("[OTA] Start: %s\n", up.filename.c_str());
 
+        // C6/C5 单射频稳定性保护：禁止休眠、暂停 NAPT 转发并暂停 STA 重连，确保 AP 链路不中断。
+        WiFi.setSleep(false);
+        if (p4UpConnected || p4UpNapt) {
+            WiFi.AP.enableNAPT(false);
+            p4UpNapt = false;
+        }
+        if (p4UpConnecting) {
+            WiFi.disconnect(false, false);
+            p4UpConnecting = false;
+        }
+
         if (!prepareCanForMaintenance()) {
             otaRecordFailure("maintenance", "CAN stop not confirmed; OTA refused. Reboot required.", 0);
             return;
         }
+        vTaskDelay(pdMS_TO_TICKS(2));
         if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
             otaRecordFailure("begin", Update.getError() ? Update.errorString() : "Update begin failed without an error code", Update.getError());
             P4CAN_SERIAL_PRINTF("[OTA] begin() failed: %s\n", otaErrMsg);
@@ -2955,6 +2973,10 @@ static void httpOtaUpload() {
                 Update.abort();
                 P4CAN_SERIAL_PRINTF("[OTA] write() failed: %s\n", otaErrMsg);
             }
+        }
+        if ((otaBytes - otaLastYieldBytes) >= 16384u) {
+            otaLastYieldBytes = otaBytes;
+            vTaskDelay(pdMS_TO_TICKS(1));
         }
     } else if (up.status == UPLOAD_FILE_END) {
         otaUploadEnded = true;
@@ -3688,9 +3710,10 @@ static void writeProfileCapabilityJson(JsonWriterArduino &jw) {
 
 static String vehicleProfileStatusJson() {
   String j;
-  j.reserve(520);
+  j.reserve(560);
   JsonWriterArduino jw(j);
   p4CanWriteStatus(jw);
+  jw.string("fwVersion", FW_VERSION);
   jw.boolean("ok", true);
   jw.boolean("setupMode", vehicleProfileSetupMode);
   jw.boolean("nvsError", vehicleProfileNvsError);

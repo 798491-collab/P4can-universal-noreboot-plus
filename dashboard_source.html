@@ -2015,9 +2015,10 @@ $('otaUpload').onclick=async()=>{
  otaUploading=true;otaUiPhase='uploading';setConn(true);pr.classList.add('show');bar.style.width='0%';msg.textContent='Preparing upload…';
  const fd=new FormData();fd.append('update',f,f.name);const x=new XMLHttpRequest();
  const baseline=await readOtaStatus();
+ await new Promise(r=>setTimeout(r,120));
  const otaFail=t=>{msg.textContent=t+'. If OTA started, CAN stays stopped. Reboot P4-CAN before use.';otaUploading=false;otaUiPhase='idle';setConn(Date.now()-lastOk<=4200)};
  const transportFail=async t=>{msg.textContent=t+' · checking controller diagnosis…';const d=baseline?await readOtaStatus():null;const detail=d&&d.attempt!==baseline.attempt&&!d.inProgress&&d.ok===false?otaFailureDetail(d):'';otaFail(detail?t+' · '+detail:t)};
- x.open('POST','/update',true);msg.textContent='Uploading…';
+ x.open('POST','/update',true);x.timeout=120000;msg.textContent='Uploading…';
  x.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded/e.total*100);bar.style.width=p+'%';msg.textContent='Uploading '+p+'%'}};
  x.onload=()=>{let d=null;try{d=JSON.parse(x.responseText)}catch(e){}if(x.status===200&&d&&d.ok===true){bar.style.width='100%';msg.textContent='Flash successful · rebooting';otaUiPhase='rebooting';setConn(true);waitForP4CanReconnect({title:'OTA Complete · Rebooting',sub:'Firmware update succeeded. Waiting for P4-CAN Wi-Fi to return.\nThe dashboard will reopen at HOME automatically.',minWaitMs:2800,otaSuccess:true})}else{const detail=otaFailureDetail(d);otaFail(detail?'OTA failed · '+detail:'OTA failed · invalid or unsuccessful response')}};
  x.onerror=()=>transportFail('Upload error');x.onabort=()=>transportFail('Upload cancelled');x.ontimeout=()=>transportFail('Upload timed out');x.send(fd);
@@ -2471,12 +2472,11 @@ for(const ev of ['touchstart','pointerdown','wheel'])window.addEventListener(ev,
 window.addEventListener('scroll',rememberViewportScroll,{passive:true});
 document.querySelectorAll('.panel').forEach(panel=>panel.addEventListener('scroll',rememberViewportScroll,{passive:true}));
 if(window.visualViewport)visualViewport.addEventListener('resize',()=>{
-  if(Date.now()-viewportLastUserInputMs<700){rememberViewportScroll();return}
-  viewportResizeActive=true;clearTimeout(viewportRestoreTimer);
-  viewportRestoreTimer=setTimeout(()=>{restoreViewportScroll();viewportResizeActive=false},120);
+  viewportResizeActive=false;clearTimeout(viewportRestoreTimer);
+  rememberViewportScroll();
 });
 window.addEventListener('blur',rememberViewportScroll);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){invalidateDiagSelection();rememberViewportScroll()}else{setTimeout(restoreViewportScroll,80);forcePoll()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){invalidateDiagSelection();rememberViewportScroll()}else{forcePoll()}});
 function renderHeartbeatSnapshot(){const s=lastSys;if(!s)return;if(!$('sysHeartbeatCause'))return;$('sysHeartbeatCause').textContent=s.canTaskHeartbeatLastCauseName||'NONE';$('sysHeartbeatAge').textContent=Number(s.canTaskHeartbeatLastCause)>0?(fmtMs(s.canTaskHeartbeatLastAgeAms)+' / '+fmtMs(s.canTaskHeartbeatLastAgeBms)):'—';$('sysHeartbeatCounts').textContent=(s.canTaskHeartbeatTimeoutCountA||0)+' / '+(s.canTaskHeartbeatTimeoutCountB||0)+' / '+(s.canTaskHeartbeatTimeoutCountBoth||0)}
 setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot()}},250);
 </script>
@@ -2847,7 +2847,7 @@ q('s3xyFeatureToggle').checked=s3xyEnabled;q('s3xyFeatureDesc').textContent="Use
   }
 
   function poll(){
-    if (document.hidden) return;
+    if (document.hidden || (typeof otaUploading !== 'undefined' && otaUploading) || (typeof downloadInProgress !== 'undefined' && downloadInProgress)) return;
     fetch('/api/tlssc-nr/status', {cache:'no-store'})
       .then(function(r){ return r.json(); })
       .then(function(d){ render(d); })
@@ -2898,8 +2898,9 @@ q('s3xyFeatureToggle').checked=s3xyEnabled;q('s3xyFeatureDesc').textContent="Use
     fltListBl: '黑名单 · 每行一个域名（含子域）', fltListWl: '白名单 · 每行一个域名（含子域）',
     fltListOff: '黑名单规则 · 每行一个域名（含子域）',
     fltPh: 'example.com\ntelemetry.vendor.com',
-    fltSave: '保存规则', fltUnsaved: '未保存更改 · 点击保存规则写入闪存',
-    fltSaved: '已保存到 NVS（重启不丢失）', fltNote: '规则保存在 NVS · 重启不丢失',
+    fltSave: '保存文本规则', fltUnsaved: '文本框有未保存更改 · 点击右侧按钮保存规则',
+    fltSaved: '域名列表已保存到 NVS（重启不丢失）', fltNote: '上方模式切换即时生效 · 保存仅保存下方文本规则',
+    fltModeDone: '模式已即时生效', fltSpoofDone: '联网检测伪装已即时更新',
     fltActive: '生效', fltArmed: '已就绪（待中继在线）', fltOffState: '已关闭',
     fltSpoofOnly: '仅伪装联网检测', fltRuleWord: '条规则', fltBlockedWord: '已拦截', fltProbeWord: '检测响应', fltTimes: '次',
     capHead: '抓包', capNote: '只读，不发帧',
@@ -2923,8 +2924,9 @@ q('s3xyFeatureToggle').checked=s3xyEnabled;q('s3xyFeatureDesc').textContent="Use
     fltListBl: 'Blacklist \u00B7 one domain per line (includes subdomains)', fltListWl: 'Whitelist \u00B7 one domain per line (includes subdomains)',
     fltListOff: 'Blacklist rules \u00B7 one domain per line (includes subdomains)',
     fltPh: 'example.com\ntelemetry.vendor.com',
-    fltSave: 'Save Filter Rules', fltUnsaved: 'Unsaved changes \u00B7 click Save Filter Rules to persist',
-    fltSaved: 'Saved to NVS (persists across reboot)', fltNote: 'Rules persist in NVS across reboots',
+    fltSave: 'Save Domain List', fltUnsaved: 'Unsaved textarea changes \u00B7 click Save Domain List',
+    fltSaved: 'Domain list saved to NVS (persists across reboot)', fltNote: 'Mode buttons apply immediately \u00B7 Save only saves the list',
+    fltModeDone: 'Mode applied immediately', fltSpoofDone: 'Probe spoof updated',
     fltActive: 'active', fltArmed: 'armed (wait uplink)', fltOffState: 'Disabled',
     fltSpoofOnly: 'Probe spoof only', fltRuleWord: 'rules', fltBlockedWord: 'blocked', fltProbeWord: 'probe replies', fltTimes: '',
     capHead: 'Packet Capture', capNote: 'read-only',
@@ -3047,7 +3049,7 @@ q('s3xyFeatureToggle').checked=s3xyEnabled;q('s3xyFeatureDesc').textContent="Use
 
   /* ── 域名过滤 ── */
   var fltState = { mode: 0, probeSpoof: true, blacklist: '', whitelist: '', ruleCount: 0, blockedCount: 0, probeCount: 0, uplinkConnected: false, loaded: false };
-  var fltDirty = false;
+  var fltTextDirty = false;
   function fltActiveListKey(mode) { return Number(mode) === 2 ? 'whitelist' : 'blacklist'; }
   function fltSyncDraftBox() {
     var box = q('p4FltDomains');
@@ -3104,20 +3106,44 @@ q('s3xyFeatureToggle').checked=s3xyEnabled;q('s3xyFeatureDesc').textContent="Use
     fltState.blockedCount = f.blockedCount || 0;
     fltState.probeCount = f.probeCount || 0;
     fltState.uplinkConnected = !!f.uplinkConnected;
-    fltRenderStatus(f);
-    if (fltDirty) return;
     fltState.mode = Number(f.mode || 0);
     fltState.probeSpoof = (f.probeSpoof !== false);
-    fltState.blacklist = f.blacklist || '';
-    fltState.whitelist = f.whitelist || '';
     fltState.loaded = true;
-    if (q('p4FltSpoof')) q('p4FltSpoof').checked = fltState.probeSpoof;
-    if (q('p4FltDomains') && document.activeElement !== q('p4FltDomains')) {
-      q('p4FltDomains').value = fltState[fltActiveListKey(fltState.mode)];
-    }
+    fltRenderStatus(f);
     fltUpdateModeButtons();
+    if (q('p4FltSpoof')) q('p4FltSpoof').checked = fltState.probeSpoof;
+    if (!fltTextDirty) {
+      fltState.blacklist = f.blacklist || '';
+      fltState.whitelist = f.whitelist || '';
+      if (q('p4FltDomains') && document.activeElement !== q('p4FltDomains')) {
+        q('p4FltDomains').value = fltState[fltActiveListKey(fltState.mode)];
+      }
+    }
+  }
+  function fltPostPartial(params, okMsg, onDone) {
+    fetch('/api/wifi/filter', {
+      method: 'POST',
+      headers: {'Content-Type':'application/x-www-form-urlencoded'},
+      body: new URLSearchParams(params).toString()
+    })
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if (onDone) onDone(d);
+        if (d && d.ok) {
+          fltRender(d);
+          if (q('p4FltMsg') && !fltTextDirty && okMsg) q('p4FltMsg').textContent = okMsg;
+          upPoll();
+        } else {
+          if (q('p4FltMsg')) q('p4FltMsg').textContent = (d && d.error) || T.saveFail;
+        }
+      })
+      .catch(function(){
+        if (onDone) onDone(null);
+        if (q('p4FltMsg')) q('p4FltMsg').textContent = T.saveFail;
+      });
   }
   function fltPoll() {
+    if (document.hidden || (typeof otaUploading !== 'undefined' && otaUploading) || (typeof downloadInProgress !== 'undefined' && downloadInProgress)) return;
     fetch('/api/wifi/filter', {cache:'no-store'})
       .then(function(r){ return r.json(); })
       .then(function(d){ fltRender(d); })
@@ -3126,54 +3152,33 @@ q('s3xyFeatureToggle').checked=s3xyEnabled;q('s3xyFeatureDesc').textContent="Use
   document.querySelectorAll('#p4FltModes button[data-flt-mode]').forEach(function(btn){
     btn.onclick = function(){
       fltSyncDraftBox();
-      fltState.mode = Number(btn.getAttribute('data-flt-mode')) || 0;
-      fltDirty = true;
-      if (q('p4FltDomains')) q('p4FltDomains').value = fltState[fltActiveListKey(fltState.mode)];
+      var nextMode = Number(btn.getAttribute('data-flt-mode')) || 0;
+      fltState.mode = nextMode;
+      if (q('p4FltDomains')) q('p4FltDomains').value = fltState[fltActiveListKey(nextMode)];
       fltUpdateModeButtons();
-      if (q('p4FltMsg')) q('p4FltMsg').textContent = T.fltUnsaved;
+      fltPostPartial({ mode: String(nextMode) }, T.fltModes[nextMode] + ' \u00B7 ' + T.fltModeDone);
     };
   });
   if (q('p4FltSpoof')) q('p4FltSpoof').onchange = function(){
     fltState.probeSpoof = !!q('p4FltSpoof').checked;
-    fltDirty = true;
-    if (q('p4FltMsg')) q('p4FltMsg').textContent = T.fltUnsaved;
+    fltPostPartial({ probeSpoof: fltState.probeSpoof ? '1' : '0' }, T.fltSpoofDone);
   };
   if (q('p4FltDomains')) q('p4FltDomains').oninput = function(){
     fltSyncDraftBox();
-    fltDirty = true;
+    fltTextDirty = true;
     if (q('p4FltMsg')) q('p4FltMsg').textContent = T.fltUnsaved;
   };
   if (q('p4FltSave')) q('p4FltSave').onclick = function(){
     fltSyncDraftBox();
     var btn = q('p4FltSave');
     btn.disabled = true;
-    var body = new URLSearchParams({
-      mode: String(fltState.mode),
-      probeSpoof: fltState.probeSpoof ? '1' : '0',
+    fltPostPartial({
       blacklist: fltState.blacklist || '',
       whitelist: fltState.whitelist || ''
+    }, T.fltSaved, function(d){
+      btn.disabled = false;
+      if (d && d.ok) fltTextDirty = false;
     });
-    fetch('/api/wifi/filter', {
-      method: 'POST',
-      headers: {'Content-Type':'application/x-www-form-urlencoded'},
-      body: body.toString()
-    })
-      .then(function(r){ return r.json(); })
-      .then(function(d){
-        btn.disabled = false;
-        if (d && d.ok) {
-          fltDirty = false;
-          fltRender(d);
-          if (q('p4FltMsg')) q('p4FltMsg').textContent = T.fltSaved;
-          upPoll();
-        } else {
-          if (q('p4FltMsg')) q('p4FltMsg').textContent = (d && d.error) || T.saveFail;
-        }
-      })
-      .catch(function(){
-        btn.disabled = false;
-        if (q('p4FltMsg')) q('p4FltMsg').textContent = T.saveFail;
-      });
   };
   function upRenderScan(nets){
     var box = q('p4UpScanList');
@@ -3231,7 +3236,7 @@ q('s3xyFeatureToggle').checked=s3xyEnabled;q('s3xyFeatureDesc').textContent="Use
     upScanPoll();
   };
   function upPoll(){
-    if (document.hidden) return;
+    if (document.hidden || (typeof otaUploading !== 'undefined' && otaUploading) || (typeof downloadInProgress !== 'undefined' && downloadInProgress)) return;
     fetch('/api/wifi/uplink', {cache:'no-store'})
       .then(function(r){ return r.json(); })
       .then(function(d){ upRender(d && d.uplink); })
@@ -3278,7 +3283,7 @@ q('s3xyFeatureToggle').checked=s3xyEnabled;q('s3xyFeatureDesc').textContent="Use
     if (!s.on && capTimer) { clearInterval(capTimer); capTimer = null; }
   }
   function capPoll(){
-    if (document.hidden) return;
+    if (document.hidden || (typeof otaUploading !== 'undefined' && otaUploading) || (typeof downloadInProgress !== 'undefined' && downloadInProgress)) return;
     fetch('/api/capture/status', {cache:'no-store'})
       .then(function(r){ return r.json(); })
       .then(function(d){

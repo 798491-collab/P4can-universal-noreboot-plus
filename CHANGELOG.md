@@ -1,3 +1,15 @@
+# P4-CAN Universal 3.35.3.6 — 2026-11-29
+
+Based on [VictorHall6055/P4can-universal-noreboot-plus](https://github.com/VictorHall6055/P4can-universal-noreboot-plus) (`3.35.3.6` + Android App `v1.3.0`):
+
+### English
+- Fixed sleep/wake reboot issue.
+- Fixed minor bugs and improved overall stability.
+
+### 中文
+- 修复休眠重启问题。
+- 修复若干细微 Bug 并提升整体稳定性。
+
 # P4-CAN Universal 3.35.3.3 — 2026-11-28
 
 基于 [VictorHall6055/P4can-universal-noreboot-plus](https://github.com/VictorHall6055/P4can-universal-noreboot-plus)（版本号 `3.35.3.3`，关于页作者署名首位新增「一缕微光」）：

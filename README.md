@@ -1,4 +1,4 @@
-# P4can-universal-noreboot-plus (`3.35.3.3`)
+# P4can-universal-noreboot-plus (`3.35.3.6`)
 
 > **Language / 语言**: **English** | **[简体中文说明 (README.zh-CN.md)](README.zh-CN.md)**
 
@@ -6,12 +6,9 @@ An enhanced ESP32-P4 Tesla CAN gateway firmware built upon **[CARyanChan/P4can-u
 
 While adding new lighting, networking, and diagnostic capabilities, **TLSSC Anti-Reboot (`0x331` via `tlssc_norestart.h`) strictly retains the highest TX and task priority** on CAN-B (`P4_TLSSC_NR_PRIORITY_YIELD`). Both **ESP32-P4 + ESP32-C5** (5 GHz Dual-Band & Wi-Fi 6) and **ESP32-P4 + ESP32-C6** (2.4 GHz Wi-Fi 6) boards are supported with 32 MB flash builds.
 
-> **v3.35.3.3 Updates**:
-> - Fixed **Reverse Gear Rear Fog Flashing (`0x273` / `0x3E3`)**: added 250 ms reverse hysteresis and closed-loop toggle/level-hold (`10ms`) state machine so reverse rear fog stays steady instead of flickering on every UI `0x273` refresh.
-> - Fixed **AP Forced High Beam Not Holding**: eliminated cross-core timestamp wrap, guarded against self-push `0x249` echo overwriting stalk release readiness, and decoupled `0x3E9` keepalive from busy TX branches.
-> - Fixed **Banned-Car Sleep/Wake MCU Reboot (`tlssc_norestart.h`)**: persisted exact `0x331` DLC (`6` bytes on Model 3/Y) across sleep/reboot, decoupled wake TX from slow CAN-A readiness (`CAN_TX_FRESH_VH`), and added an instant wake-burst on CAN-B resume.
-> - Added **UDP `42100` Hotspot Discovery Responder** (`p4_dns_filter.h`) & **Multi-Mode Android App (`v1.3.0`)** supporting AP `192.168.4.1`, Phone Hotspot Repeater direct LAN discovery, and `100.100.1.1`.
-> - Prepended **一缕微光** to About Developers and bumped firmware version to `3.35.3.3`.
+> **v3.35.3.6 Updates**:
+> - Fixed vehicle sleep/wake reboot issue.
+> - Fixed minor bugs and improved overall stability (plus updated [`P4can-App-v1.3.0-multi-mode.apk`](android-app/P4can-App-v1.3.0-multi-mode.apk)).
 
 <p align="center">
   <img src="docs/images/wifi-dns-filter.png" alt="Repeater DNS Domain Filter & 200/204 Probe Spoof" width="380" />

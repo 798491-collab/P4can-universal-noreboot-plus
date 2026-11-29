@@ -3145,6 +3145,10 @@ static void s3xyMapperTask(void *arg) {
       vTaskDelete(nullptr);
       return;
     }
+    if (canMaintenanceActive()) {
+      vTaskDelay(pdMS_TO_TICKS(50));
+      continue;
+    }
     S3xyCommandRequest cmd = {};
     const bool haveCmd = s3xyTakeCommand(cmd);
     const bool masterEnabled = s3xyBluetoothMasterIsEnabled();

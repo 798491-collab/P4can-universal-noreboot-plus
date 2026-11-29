@@ -1,5 +1,6 @@
 package dev.t2can.unlock;
 
+import android.net.Network;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.DatagramPacket;
@@ -33,6 +34,55 @@ public final class HotspotDiscovery {
     private static final byte[] DISCOVER_MAGIC = "P4CAN_DISCOVER".getBytes(StandardCharsets.US_ASCII);
 
     private HotspotDiscovery() {
+    }
+
+    private static String fetchJsonField(Network network, String fullUrl, String key, int connectMs, int readMs) {
+        HttpURLConnection conn = null;
+        try {
+            URI uri = URI.create(fullUrl);
+            conn = (HttpURLConnection) (network != null
+                    ? network.openConnection(uri.toURL())
+                    : uri.toURL().openConnection());
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(connectMs);
+            conn.setReadTimeout(readMs);
+            conn.setUseCaches(false);
+            conn.setInstanceFollowRedirects(false);
+            if (conn.getResponseCode() != 200) {
+                return "";
+            }
+            StringBuilder sb = new StringBuilder();
+            try (BufferedReader br = new BufferedReader(
+                    new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                char[] buf = new char[512];
+                int n;
+                while ((n = br.read(buf)) > 0 && sb.length() < 4096) {
+                    sb.append(buf, 0, n);
+                }
+            }
+            JSONObject obj = new JSONObject(sb.toString());
+            return obj.optString(key, "").trim();
+        } catch (Exception ignored) {
+            return "";
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
+            }
+        }
+    }
+
+    public static String fetchFirmwareVersion(Network network, String baseUrl, int connectMs, int readMs) {
+        String norm = UrlPolicy.normalize(baseUrl);
+        if (norm.isEmpty()) {
+            return "";
+        }
+        // 1. 优先从 /api/profile/status 抓取（全状态始终可用，含向导/恢复模式）
+        String fw = fetchJsonField(network, norm + "api/profile/status", "fwVersion", connectMs, readMs);
+        if (!fw.isEmpty()) {
+            return fw;
+        }
+        // 2. 兼容旧版固件：回落至 /api/system/stats?section=system
+        return fetchJsonField(network, norm + "api/system/stats?section=system", "fwVersion", connectMs, readMs);
     }
 
     public static String probeP4CanHttp(String baseUrl, int connectMs, int readMs) {

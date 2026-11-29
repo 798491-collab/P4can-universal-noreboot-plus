@@ -80,7 +80,7 @@
 #include "json_writer_arduino.h"
 
 // 上游 v3.35.3 基线 + P4can-No-Reboot 免重启 + 灯光/领航模式 + Wi-Fi 中继增强
-#define FW_VERSION "3.35.3.3"
+#define FW_VERSION "3.35.3.6"
 
 #include "continuous_ap_fsm_pure.h"
 #include "p4can_core_state.h"
@@ -285,7 +285,7 @@ void setup() {
   if (!p4CanGpioValid) {
     Serial.printf("[P4-CAN] %s; WiFi/dashboard recovery only\n", p4CanGpioLastError);
     wifiApBootStart();
-    const BaseType_t retWeb = xTaskCreatePinnedToCore(webTask, "web", 8192, nullptr, 1, &webTaskHandle, 0);
+    const BaseType_t retWeb = xTaskCreatePinnedToCore(webTask, "web", 16384, nullptr, 1, &webTaskHandle, 0);
     if (retWeb != pdPASS) restartP4CanSafely();
     return;
   }
@@ -327,7 +327,7 @@ void setup() {
 
   // Start Wi-Fi/web after the CAN receive path is live.
   wifiApBootStart();
-  BaseType_t retWeb = xTaskCreatePinnedToCore(webTask, "web", 8192, nullptr, 1, &webTaskHandle, 0);
+  BaseType_t retWeb = xTaskCreatePinnedToCore(webTask, "web", 16384, nullptr, 1, &webTaskHandle, 0);
   if (retWeb != pdPASS) {
     P4CAN_SERIAL_PRINTF("Web task creation failed: %d\n", retWeb);
     restartP4CanSafely();
@@ -379,7 +379,7 @@ void loop() {
     );
   }
 #endif
-  // Wi-Fi 中继：每秒推进一次（连接/重试/NAPT/DNS），不阻塞任何总线。
-  p4UpLoop();
-  vTaskDelay(pdMS_TO_TICKS(1000));
+  // Wi-Fi 中继：由 p4UpLoop() 动态返回下一次调度间隔（250-1000 ms），不阻塞任何总线。
+  const uint32_t upWaitMs = p4UpLoop();
+  vTaskDelay(pdMS_TO_TICKS(upWaitMs));
 }

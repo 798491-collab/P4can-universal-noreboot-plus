@@ -1113,20 +1113,20 @@ static bool prepareCanForMaintenance() {
   // Publish the hold first; then drain any sender that already owns the barrier.
   __atomic_store_n(&canTxAdministrativeHold, true, __ATOMIC_RELEASE);
   if (canTxBarrierMutex) {
-    if (xSemaphoreTake(canTxBarrierMutex, pdMS_TO_TICKS(500)) != pdTRUE) return finish(false);
+    if (xSemaphoreTake(canTxBarrierMutex, pdMS_TO_TICKS(1000)) != pdTRUE) return finish(false);
     __atomic_store_n(&canTxAdministrativeHold, true, __ATOMIC_RELEASE);
     xSemaphoreGive(canTxBarrierMutex);
   }
   uint32_t started = (uint32_t)millis();
   while (canSupervisorHandle &&
          !__atomic_load_n(&canMaintenanceSupervisorParked, __ATOMIC_ACQUIRE)) {
-    if ((uint32_t)((uint32_t)millis() - started) >= 2000u) return finish(false);
+    if ((uint32_t)((uint32_t)millis() - started) >= 3000u) return finish(false);
     vTaskDelay(pdMS_TO_TICKS(5));
   }
   started = (uint32_t)millis();
   while ((canTaskNativeAHandle && !canTaskNativeAQuiesced) ||
          (canTaskTwaiHandle && !canTaskTwaiQuiesced)) {
-    if ((uint32_t)((uint32_t)millis() - started) >= 500u) return finish(false);
+    if ((uint32_t)((uint32_t)millis() - started) >= 1000u) return finish(false);
     vTaskDelay(pdMS_TO_TICKS(5));
   }
   // Both RX tasks are parked; their three physical controllers can be stopped.

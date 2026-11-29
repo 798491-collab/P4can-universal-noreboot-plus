@@ -46,6 +46,7 @@ public final class ConnectionManager {
         public final boolean showSecondary;
         public final int phase;
         public final String resolvedUrl;
+        public final String firmwareVersion;
 
         public UiState(
                 int dotState,
@@ -58,7 +59,8 @@ public final class ConnectionManager {
                 String secondaryLabel,
                 boolean showSecondary,
                 int phase,
-                String resolvedUrl) {
+                String resolvedUrl,
+                String firmwareVersion) {
             this.dotState = dotState;
             this.pillText = pillText;
             this.titleText = titleText;
@@ -70,6 +72,7 @@ public final class ConnectionManager {
             this.showSecondary = showSecondary;
             this.phase = phase;
             this.resolvedUrl = resolvedUrl;
+            this.firmwareVersion = firmwareVersion == null ? "" : firmwareVersion;
         }
     }
 
@@ -172,7 +175,8 @@ public final class ConnectionManager {
                         context.getString(R.string.open_wifi_settings),
                         true,
                         ConnectionSession.PHASE_FAILED,
-                        p.resolvedHomeUrl()));
+                        p.resolvedHomeUrl(),
+                        ""));
             }
         }
     }
@@ -224,7 +228,8 @@ public final class ConnectionManager {
                 "手动指定 IP",
                 true,
                 ConnectionSession.PHASE_PROBE,
-                s.profile.resolvedHomeUrl()));
+                s.profile.resolvedHomeUrl(),
+                ""));
 
         executor.execute(new Runnable() {
             @Override
@@ -235,10 +240,16 @@ public final class ConnectionManager {
                     return;
                 }
                 if (!discovered.isEmpty()) {
+                    final String fw = HotspotDiscovery.fetchFirmwareVersion(null, discovered, 650, 800);
+                    if (!s.active(attemptCounter.get()) || cancelToken.get()) {
+                        return;
+                    }
                     s.resolvedUrl = discovered;
                     s.phase = ConnectionSession.PHASE_CONNECTED;
                     final DeviceProfile updated = s.profile.withLastDiscoveredUrl(discovered);
                     activeProfile = updated;
+                    final String pill = fw.isEmpty() ? "热点已连接" : ("已连接 · v" + fw);
+                    final String fwLine = fw.isEmpty() ? "" : ("\n固件版本：" + fw);
                     mainHandler.post(new Runnable() {
                         @Override
                         public void run() {
@@ -248,16 +259,19 @@ public final class ConnectionManager {
                             listener.onProfileUpdated(updated);
                             publish(new UiState(
                                     DeviceProfile.STATUS_DOT_ONLINE,
-                                    "热点已连接",
+                                    pill,
                                     "已发现 ESP32 热点设备",
-                                    "设备地址：" + discovered + "\n正在打开控制台…",
-                                    "连接方式：手机热点中继\n目标地址：" + discovered + "\n诊断：" + diag,
+                                    "设备地址：" + discovered + fwLine + "\n正在打开控制台…",
+                                    "连接方式：手机热点中继\n目标地址：" + discovered
+                                            + fwLine
+                                            + "\n诊断：" + diag,
                                     "打开控制台",
                                     true,
                                     "重新扫描",
                                     true,
                                     ConnectionSession.PHASE_CONNECTED,
-                                    discovered));
+                                    discovered,
+                                    fw));
                             listener.onReady(discovered);
                         }
                     });
@@ -266,7 +280,7 @@ public final class ConnectionManager {
                     final String details = "模式：手机热点中继连接\n"
                             + "排查步骤：\n"
                             + "1. 确认手机个人热点已开启（支持 2.4GHz 更佳）。\n"
-                            + "2. 确认 ESP32 后台「Wi-Fi 中继」已连上手机热点且在 3.35.3.3+ 固件下运行。\n"
+                            + "2. 确认 ESP32 后台「Wi-Fi 中继」已连上手机热点，且固件支持热点发现。\n"
                             + "3. 如知晓 ESP32 分配到的局域网 IP，可在「编辑」中直接填入（如 192.168.43.xx）。\n"
                             + "诊断输出：" + diag;
                     mainHandler.post(new Runnable() {
@@ -286,6 +300,7 @@ public final class ConnectionManager {
                                     "手动填 IP",
                                     true,
                                     ConnectionSession.PHASE_FAILED,
+                                    "",
                                     ""));
                         }
                     });
@@ -312,7 +327,8 @@ public final class ConnectionManager {
                 context.getString(R.string.open_wifi_settings),
                 true,
                 ConnectionSession.PHASE_WIFI,
-                targetUrl));
+                targetUrl,
+                ""));
 
         executor.execute(new Runnable() {
             @Override
@@ -452,7 +468,8 @@ public final class ConnectionManager {
                                 context.getString(R.string.open_wifi_settings),
                                 true,
                                 ConnectionSession.PHASE_PROBE,
-                                targetUrl));
+                                targetUrl,
+                                ""));
                     }
                 });
                 executor.execute(new Runnable() {
@@ -524,8 +541,14 @@ public final class ConnectionManager {
             s.boundNetwork = network;
             bindProcess(network);
         }
+        final String fw = HotspotDiscovery.fetchFirmwareVersion(network, resolvedUrl, 600, 750);
+        if (!s.active(attemptCounter.get())) {
+            return;
+        }
         s.resolvedUrl = resolvedUrl;
         s.phase = ConnectionSession.PHASE_CONNECTED;
+        final String pill = fw.isEmpty() ? "已连接" : ("已连接 · v" + fw);
+        final String fwSummary = fw.isEmpty() ? "" : ("固件版本：" + fw + "\n");
         mainHandler.post(new Runnable() {
             @Override
             public void run() {
@@ -534,16 +557,20 @@ public final class ConnectionManager {
                 }
                 publish(new UiState(
                         DeviceProfile.STATUS_DOT_ONLINE,
-                        "已连接",
+                        pill,
                         s.profile.name,
-                        context.getString(R.string.connection_loading),
-                        "模式：" + s.profile.modeShortLabel() + "\n地址：" + resolvedUrl + "\n状态：" + note,
+                        fwSummary + context.getString(R.string.connection_loading),
+                        "模式：" + s.profile.modeShortLabel()
+                                + "\n地址：" + resolvedUrl
+                                + (fw.isEmpty() ? "" : ("\n固件版本：" + fw))
+                                + "\n状态：" + note,
                         "打开控制台",
                         true,
                         context.getString(R.string.open_wifi_settings),
                         false,
                         ConnectionSession.PHASE_CONNECTED,
-                        resolvedUrl));
+                        resolvedUrl,
+                        fw));
                 listener.onReady(resolvedUrl);
             }
         });
@@ -569,7 +596,8 @@ public final class ConnectionManager {
                         context.getString(R.string.open_wifi_settings),
                         true,
                         ConnectionSession.PHASE_FAILED,
-                        s.resolvedUrl));
+                        s.resolvedUrl,
+                        ""));
             }
         });
     }
@@ -711,7 +739,8 @@ public final class ConnectionManager {
                     "手动填 IP",
                     true,
                     ConnectionSession.PHASE_IDLE,
-                    profile.resolvedHomeUrl());
+                    profile.resolvedHomeUrl(),
+                    "");
         }
         String target = profile.resolvedHomeUrl();
         return new UiState(
@@ -725,7 +754,8 @@ public final class ConnectionManager {
                 context.getString(R.string.open_wifi_settings),
                 true,
                 ConnectionSession.PHASE_IDLE,
-                target);
+                target,
+                "");
     }
 
     private void publish(final UiState next) {

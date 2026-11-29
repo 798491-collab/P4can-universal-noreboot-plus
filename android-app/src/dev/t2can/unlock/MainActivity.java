@@ -453,7 +453,8 @@ public class MainActivity extends Activity implements ConnectionManager.Listener
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         s.setUseWideViewPort(true);
         s.setLoadWithOverviewMode(true);
-        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        s.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        wv.clearCache(true);
 
         wv.setWebViewClient(new WebViewClient() {
             @Override
@@ -652,7 +653,13 @@ public class MainActivity extends Activity implements ConnectionManager.Listener
         String target = p.mode == DeviceProfile.MODE_HOTSPOT_RELAY
                 ? (p.resolvedHomeUrl().isEmpty() ? "热点中继自动发现" : p.resolvedHomeUrl())
                 : p.resolvedHomeUrl();
-        footerView.setText(target + " · App 1.3.0 (v3.35.3.3) · 一缕微光");
+        ConnectionManager.UiState st = connectionManager.state();
+        String fw = (st != null && st.phase == ConnectionSession.PHASE_CONNECTED) ? st.firmwareVersion : "";
+        if (!fw.isEmpty()) {
+            footerView.setText(target + " · 固件 " + fw + " · App 1.3.0 · 一缕微光");
+        } else {
+            footerView.setText(target + " · App 1.3.0 · 一缕微光");
+        }
         footerView.setEllipsize(TextUtils.TruncateAt.END);
         footerView.setSingleLine(true);
     }
