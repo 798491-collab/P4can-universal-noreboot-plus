@@ -1,4 +1,4 @@
-# P4can-universal-noreboot-plus（`3.35.3.6`）
+# P4can-universal-noreboot-plus（`3.35.3.8`）
 
 > **语言 / Language**：**简体中文** | **[English (README.md)](README.md)**
 
@@ -6,9 +6,8 @@
 
 设计第一原则：**防重启模块（`tlssc_norestart.h` / `0x331`）在任何时候均保留最高发送与任务调度优先级（`P4_TLSSC_NR_PRIORITY_YIELD`）**，新增功能绝不抢占防重启窗口。
 
-> **v3.35.3.6 更新内容**：
-> - 修复休眠重启问题。
-> - 修复若干细微 Bug 并提升整体稳定性（配套更新 [`P4can-App-v1.3.0-multi-mode.apk`](android-app/P4can-App-v1.3.0-multi-mode.apk)）。
+> **v3.35.3.8 更新内容**：
+> - 优化自动换挡交互逻辑。
 
 <p align="center">
   <img src="docs/images/wifi-dns-filter.png" alt="中继域名过滤与 200/204 联网检测伪装" width="380" />

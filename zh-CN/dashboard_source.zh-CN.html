@@ -687,6 +687,31 @@ body.p4-2027 #preheatRaw .listkey{overflow-wrap:anywhere}
  body.p4-2027 #preheatRaw .listrow>.rowRight{width:100%;justify-self:stretch}
  body.p4-2027 #preheatRaw .value{display:block;width:100%;text-align:left}
 }
+#panelSmartShift .ssCategory{border-top:1px solid var(--line)}
+#panelSmartShift .ssCategory:first-child{border-top:0}
+#panelSmartShift .ssCategory>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;font-size:14px;font-weight:650;cursor:pointer;list-style:none}
+#panelSmartShift .ssCategory>summary::-webkit-details-marker{display:none}
+#panelSmartShift .ssCategory>summary:after{content:'›';color:var(--muted);font-size:20px;line-height:1;transform:rotate(90deg)}
+#panelSmartShift .ssCategory[open]>summary:after{transform:rotate(-90deg)}
+#panelSmartShift .ssCategoryBody{padding:0 18px 16px;min-width:0}
+#panelSmartShift .ssCategoryBody .labControlRow{padding-inline:0}
+#panelSmartShift .ssCategoryBody .fieldgrid{padding:12px 0 0}
+#panelSmartShift .ssNested{margin:8px 0 4px;padding:8px 12px;border-radius:12px;background:var(--field);border:1px solid var(--line)}
+#panelSmartShift .ssNested .labControlRow{padding:10px 0}
+#panelSmartShift .ssNested .fieldgrid{padding:8px 0 4px}
+#panelSmartShift .ssHelp{margin-top:12px;border:1px solid var(--line);border-radius:12px;background:var(--field)}
+#panelSmartShift .ssHelp>summary{padding:10px 12px;font-size:12px;font-weight:600;cursor:pointer;color:var(--muted)}
+#panelSmartShift .ssHelpDiv{padding:0 12px 12px;font-size:12px;line-height:1.55;color:var(--muted)}
+#panelSmartShift .ssActionGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+#panelSmartShift .ssActionBox{padding:10px 12px;border-radius:12px;background:var(--field);border:1px solid var(--line);min-width:0}
+#panelSmartShift .ssActionBox h4{margin:0 0 8px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+#panelSmartShift .ssStage{display:grid;grid-template-columns:1fr;gap:6px;margin:10px 0;padding:10px 12px;border-radius:12px;background:var(--field);border:1px solid var(--line)}
+#panelSmartShift .ssStageBody{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#panelSmartShift .ssStageBadge{min-width:48px;text-align:center;padding:6px 10px;border-radius:8px;background:var(--card);border:1px solid var(--line);font-size:16px;font-weight:750}
+#panelSmartShift .ssHidden{display:none!important}
+#panelSmartShift .r{flex-wrap:wrap;gap:6px}
+#panelSmartShift .r span:last-child{text-align:right;overflow-wrap:anywhere}
+@media(max-width:420px){#panelSmartShift .ssActionGrid{grid-template-columns:1fr}}
 </style>
 </head>
 <body class="p4-2027" data-ap="STANDBY">
@@ -985,7 +1010,97 @@ body.p4-2027 #preheatRaw .listkey{overflow-wrap:anywhere}
 </div></section>
 <section class="panel" id="panelAbout"><div class="panelin"><div class="paneltop"><button aria-label="返回" class="backbtn">‹</button><div class="paneltitle">设置</div></div><div class="panelHero">关于</div><section class="card"><div class="body" style="padding:20px"><div class="sectiontitle">固件版本：</div><div id="aboutFirmwareVersion" style="font-size:28px;font-weight:750;margin-top:12px"></div><div class="sectiontitle" style="margin-top:24px">开发者：</div><div class="softNote" style="font-size:14px">一缕微光, LP_YL, XBmod, Frizull, 3dfx, SupXL</div><div class="sectiontitle">源代码：</div><a href="https://github.com/VictorHall6055/P4can-universal-noreboot-plus" target="_blank" rel="noopener noreferrer" style="display:block;margin-top:8px;overflow-wrap:anywhere;color:inherit">https://github.com/VictorHall6055/P4can-universal-noreboot-plus</a><div class="sectiontitle" style="margin-top:24px">项目 Discord：</div><a href="https://discord.gg/u8AvvVbJSm" target="_blank" rel="noopener noreferrer" style="display:block;margin-top:8px;overflow-wrap:anywhere;color:inherit">https://discord.gg/u8AvvVbJSm</a></div></section></div></section>
 <section class="panel" id="panelLighting"><div class="panelin"><div class="paneltop"><button aria-label="返回" class="backbtn">‹</button><div class="paneltitle">设置</div></div><div class="panelHero">灯光功能</div><div class="panelSub">远光、爆闪与后雾灯领航模式</div><section class="card"><div class="labControlRow"><div><div class="labControlTitle">AP 强制远光</div><div class="labControlSub">启用后，在 Autopilot 内向前推一次拨杆即可强制远光。再推一次停止并恢复自适应远光。</div></div><label class="toggle"><input aria-label="AP 强制远光" id="lightingAp" type="checkbox" disabled/><span class="track"></span></label></div><div class="labControlRow"><div><div class="labControlTitle">远光爆闪手势（连拉 3 次）</div><div class="labControlSub">开启后，3 秒内连拉 3 次左拨杆启停 70ms 远光爆闪（0x249）；再拉 1 次停止。</div></div><label class="toggle"><input aria-label="远光爆闪手势" id="lightingStrobeGesture" type="checkbox" disabled/><span class="track"></span></label></div><div class="labControlRow"><div><div class="labControlTitle">远光爆闪（立即启停）</div><div class="labControlSub">手动开启/关闭 70ms 高频远光爆闪（仅当前生效，重启不保留）。</div></div><label class="toggle"><input aria-label="远光爆闪" id="lightingStrobeActive" type="checkbox" disabled/><span class="track"></span></label></div><div class="labControlRow"><div><div class="labControlTitle">喇叭联动远光（按 1 下闪 2 下 / 长按连闪）</div><div class="labControlSub">读取方向盘喇叭信号（0x3C2 MUX0）：轻按快速闪 2 下远光，持续按住持续爆闪，松手立即停止。</div></div><label class="toggle"><input aria-label="喇叭联动远光" id="lightingHornFlash" type="checkbox" disabled/><span class="track"></span></label></div><div class="labControlRow"><div><div class="labControlTitle">动态刹车灯</div><div class="labControlSub">踩下刹车踏板时闪烁刹车灯（0x3E9）。</div></div><select aria-label="动态刹车灯" class="selectArrow labSelect" id="lightingBrake" disabled><option value="0">关闭</option><option value="1">轻踩</option><option value="2">深踩</option></select></div><div class="labControlRow"><div><div class="labControlTitle">后雾灯领航模式</div><div class="labControlSub">控制 BODY 0x273 后雾灯位；手势模式支持「按住右滚轮 + 左滚轮下滚」触发 20 闪。</div></div><select aria-label="后雾灯领航模式" class="selectArrow labSelect" id="lightingPilot" disabled><option value="0">关闭</option><option value="1">手势 / 一键 20 闪</option><option value="2">领航脉冲（1Hz）</option><option value="3">领航常亮</option></select></div><div class="labControlRow"><div><div class="labControlTitle">倒车后雾灯照明（挂 R 挡）</div><div class="labControlSub">挂入倒挡（0x118=R）时自动通过 0x273 点亮后雾灯辅助照明，退挡自动关闭。</div></div><label class="toggle"><input aria-label="倒车后雾灯照明" id="lightingRevFog" type="checkbox" disabled/><span class="track"></span></label></div><div class="controlgrid"><button class="btn primary" id="lightingFogBurstBtn" style="grid-column:1/-1" disabled>触发后雾灯爆闪（20 次）</button></div><div class="body"><div class="r"><span>后雾灯实车状态 (0x3E3)</span><span id="lightingFogState">—</span></div><div class="r"><span>模板就绪 (拨杆 / 车身)</span><span id="lightingTemplates">—</span></div><div class="r"><span>灯光发送 OK / 失败</span><span id="lightingTxCounts">—</span></div></div></section><div class="softNote" id="lightingStatus" role="status">加载中…</div><div class="softNote">说明：脉冲喇叭、氛围灯及舒适座椅（三路 CAN 不可达/无 TSL 私有蓝牙协议）未伪造注入。防重启 0x331 始终拥有最高发送优先级。</div></div></section>
-<section class="panel" id="panelSmartShift"><div class="panelin"><div class="paneltop"><button aria-label="返回" class="backbtn">‹</button><div class="paneltitle">设置</div></div><div class="panelHero">SmartShift</div><div class="panelSub">实验性自动换挡 · 需要确认踩下制动踏板</div><section class="card"><div class="labControlRow"><div><div class="labControlTitle">自动换挡</div><div class="labControlSub">确认踩下制动踏板后允许发送 BODY 挡位请求</div></div><label class="toggle"><input id="autoShift_enabled" aria-label="自动换挡" type="checkbox" disabled/><span class="track"></span></label></div><div class="labControlRow"><div><div class="labControlTitle">要求系好安全带</div><div class="labControlSub">未确认安全带状态时阻止请求</div></div><label class="toggle"><input id="autoShift_requireSeatbelt" aria-label="要求系好安全带" type="checkbox" disabled/><span class="track"></span></label></div><div class="labControlRow"><div><div class="labControlTitle">D/R 转向确认</div><div class="labControlSub">无雷达或车辆目标时使用</div></div><label class="toggle"><input id="autoShift_steeringFallback" aria-label="D/R 转向确认" type="checkbox" disabled/><span class="track"></span></label></div><div class="labControlRow"><div><div class="labControlTitle">停车挡转向选择</div><div class="labControlSub">踩住制动踏板并转动方向盘以选择 D/R</div></div><label class="toggle"><input id="autoShift_parkSteeringFallback" aria-label="停车挡转向选择" type="checkbox" disabled/><span class="track"></span></label></div><div class="labControlRow"><div><div class="labControlTitle">D/R 障碍物转向确认</div><div class="labControlSub">D/R 挡位下雷达检测到目标时要求转动方向盘确认</div></div><label class="toggle"><input id="autoShift_requireSteering" aria-label="D/R 障碍物转向确认" type="checkbox" disabled/><span class="track"></span></label></div><div class="labControlRow"><div class="labControlTitle">协议</div><select class="selectArrow labSelect" id="autoShift_protocol" aria-label="Shifting protocol" disabled><option value="AUTO">自动</option><option value="V12">V12 · 0x229</option><option value="V13V14">V13/V14 · 0x678</option></select></div><div class="labControlRow"><div class="labControlTitle">车速来源</div><select class="selectArrow labSelect" id="autoShift_speedBus" aria-label="车速来源" disabled><option value="0">车身</option><option value="1">底盘</option><option value="2">PARTY</option></select></div><div class="body" style="padding:18px"><div class="fieldgrid"><div class="field"><label for="autoShift_maxKph">最高换挡车速（km/h）</label><input id="autoShift_maxKph" type="number" min="0" max="8" step="1" value="8" disabled/></div><div class="field"><label for="autoShift_hardCutKph">强制限速阈值（km/h）</label><input id="autoShift_hardCutKph" type="number" min="1" max="30" step="1" value="10" disabled/></div><div class="field"><label for="autoShift_cooldownMs">冷却时间（毫秒）</label><input id="autoShift_cooldownMs" type="number" min="0" max="10000" step="1" value="200" disabled/></div><div class="field"><label for="autoShift_obstacleCm">障碍物阈值（厘米）</label><input id="autoShift_obstacleCm" type="number" min="1" max="499" step="1" value="60" disabled/></div><div class="field"><label for="autoShift_pDeg">停车挡转向角度（°）</label><input id="autoShift_pDeg" type="number" min="1" max="720" step="1" value="15" disabled/></div><div class="field"><label for="autoShift_drDeg">D/R 转向角度（°）</label><input id="autoShift_drDeg" type="number" min="1" max="720" step="1" value="30" disabled/></div><div class="field"><label for="autoShift_obstacleDeg">障碍物确认转向角度（°）</label><input id="autoShift_obstacleDeg" type="number" min="1" max="720" step="1" value="30" disabled/></div></div></div><div class="body"><div class="r"><span>执行状态</span><span id="autoShiftState">—</span></div><div class="r"><span>目标 / 来源</span><span id="autoShiftCandidate">—</span></div><div class="r"><span>门控 / 原因</span><span id="autoShiftReason">—</span></div><div class="r"><span>请求 / 已确认 / 失败</span><span id="autoShiftCounts">—</span></div><div class="r"><span>请求模板 V12 / V13–14</span><span id="autoShiftTemplates">—</span></div></div><div class="softNote">每次请求都必须重新踩下制动踏板。不支持的路由和过期输入会阻止执行。停车挡转向选择仅针对 Model Y 旧款进行校准。</div><div class="softNote">kl79613 提供的源代码</div></section></div></section>
+<section class="panel" id="panelSmartShift"><div class="panelin"><div class="paneltop"><button aria-label="返回" class="backbtn">‹</button><div class="paneltitle">设置</div></div><div class="panelHero">SmartShift</div><div class="panelSub">支持滚轮、刹车方向盘和 V12/V13/V14 障碍物换挡</div><div class="settingsSaveState" id="ssSaveState" role="status" aria-live="polite"></div>
+<section class="card">
+<div class="labControlRow"><div><div class="labControlTitle">启动自动换挡</div><div class="labControlSub">支持标准三路与 Model Y L 拓扑自动识别</div></div><label class="toggle"><input id="gearAutomationEnabled" aria-label="启动自动换挡" type="checkbox" disabled/><span class="track"></span></label></div>
+<div class="labControlRow"><div><div class="labControlTitle">换挡前必须系安全带</div><div class="labControlSub">连续 2 帧确认（0x30A / 0x3A1）；进入 P 挡除外</div></div><label class="toggle"><input id="gearSeatbeltSafetyEnabled" aria-label="换挡前必须系安全带" type="checkbox" checked disabled/><span class="track"></span></label></div>
+<div class="labControlRow"><div><div class="labControlTitle">关闭刹车安全门</div><div class="labControlSub">关闭后滚轮、方向盘与障碍物换挡不再要求踩刹车</div></div><label class="toggle"><input id="gearBrakeSafetyBypassEnabled" aria-label="关闭刹车安全门" type="checkbox" disabled/><span class="track"></span></label></div>
+<div class="labControlRow"><div><div class="labControlTitle">协议模式</div><div class="labControlSub" id="ssProtoSub">自动识别 0x678 (V13/V14) 或 0x229 (V12)</div></div><select class="selectArrow labSelect" id="gearProtocolMode" aria-label="协议模式" disabled><option value="0">自动（V13/V14 · V12）</option><option value="1">V13/V14 · 0x678</option><option value="2">V12 · 0x229</option></select></div>
+</section>
+<section class="card ssHidden" id="ssAutomationBody">
+<details class="ssCategory" id="ssCommonControls" open><summary>基础设置</summary>
+<div class="ssCategoryBody">
+<div class="fieldgrid">
+<div class="field"><label for="gearShiftLimit">换挡次数（单次刹车周期；0 = 无限）</label><input id="gearShiftLimit" type="number" min="0" max="255" step="1" value="0" disabled/></div>
+<div class="field"><label for="gearAutoShiftMaxSpeedKph">允许自动换挡速度（km/h · 整数部分 ≤ 阈值）</label><input id="gearAutoShiftMaxSpeedKph" type="number" min="0" max="8" step="1" value="3" disabled/></div>
+<div class="field full"><label for="gearCooldownMs">动作冷却（ms）</label><input id="gearCooldownMs" type="number" min="100" max="5000" step="50" value="1000" disabled/></div>
+</div>
+<div class="controlgrid"><button type="button" class="btn primary" id="gearSmoothPreset" style="grid-column:1/-1" disabled>应用智能流畅参数（1000ms · 30°/60°/30°）</button></div>
+<details class="ssHelp"><summary>自动换挡使用帮助</summary><div class="ssHelpDiv">
+<b>安全门控：</b>默认同时使用原车 0x145 刹车和 PARTY 0x30A 主驾驶安全带作为独立安全门（支持 0x3A1 后备），均要求连续 2 帧确认；进入 P 挡不受安全带限制。速度门按真实速度整数部分判断（0 表示低于 1 km/h，8 表示低于 9 km/h），连续 2 帧满足才开放。AP 激活期间禁止换挡。<br/>
+<b>方向盘：</b>速度门与刹车门（或绕过）就绪时取当前方向盘角度为基准；P 挡子开关开启后左转进 D、右转进 R；D/R 挡向任意方向超过阈值即互相切换。<br/>
+<b>滚轮：</b>边沿触发（回零重置）。开启“低速单次刹车授权”后，每次进入速度范围只需踩一次刹车，松开后授权仍可用一次，直到消费或超速离开。<br/>
+<b>障碍物：</b>V13/V14 读取 PARTY 0x255 + 0x12B（仅 P 挡处理）；V12 融合前后超声波（0x20E/0x22E）与前向雷达（0x2BA），支持 P/D/R 建议。<br/>
+<b>闭环：</b>带 120ms 自发回显抑制，并由 0x118 挡位反馈闭环确认。
+</div></details>
+</div>
+</details>
+<details class="ssCategory" id="ssBrakeFeature"><summary>刹车与方向盘</summary>
+<div class="ssCategoryBody">
+<div class="labControlRow"><div><div class="labControlTitle">刹车＋方向盘确认</div><div class="labControlSub">P 挡左转进 D / 右转进 R；D/R 挡任意方向转动即互切</div></div><label class="toggle"><input id="gearBrakeToggleEnabled" aria-label="刹车＋方向盘确认" type="checkbox" disabled/><span class="track"></span></label></div>
+<div class="ssNested ssHidden" id="ssBrakeControls">
+<div class="fieldgrid"><div class="field full"><label for="gearDriveReverseSteeringThresholdDeciDeg">D/R 挡转向角度（°）</label><input id="gearDriveReverseSteeringThresholdDeciDeg" type="number" min="1" max="360" step="1" value="120" disabled/></div></div>
+<div class="labControlRow"><div><div class="labControlTitle">P 挡方向盘确认</div><div class="labControlSub">允许在 P 挡通过方向盘左转 D / 右转 R</div></div><label class="toggle"><input id="gearParkSteeringEnabled" aria-label="P 挡方向盘确认" type="checkbox" disabled/><span class="track"></span></label></div>
+<div class="fieldgrid ssHidden" id="ssParkThreshWrap"><div class="field full"><label for="gearParkSteeringThresholdDeciDeg">P 挡转向角度（°）</label><input id="gearParkSteeringThresholdDeciDeg" type="number" min="1" max="360" step="1" value="120" disabled/></div></div>
+</div>
+</div>
+</details>
+<details class="ssCategory" id="ssObstacleFeature"><summary>雷达与障碍物</summary>
+<div class="ssCategoryBody">
+<div class="labControlRow"><div><div class="labControlTitle">障碍物自动换挡</div><div class="labControlSub" id="ssObsSourceLabel">自动选择 V13/V14 PARTY 或 V12 超声波/雷达</div></div><label class="toggle"><input id="bleObstacleFeatureEnabled" aria-label="障碍物自动换挡" type="checkbox" checked disabled/><span class="track"></span></label></div>
+<div class="ssNested ssHidden" id="ssObstacleControls">
+<div class="labControlRow"><div><div class="labControlTitle">方向盘角度确认</div><div class="labControlSub">要求方向盘转动方向与目标挡位一致</div></div><label class="toggle"><input id="bleObstacleSteeringConfirmEnabled" aria-label="方向盘角度确认" type="checkbox" disabled/><span class="track"></span></label></div>
+<div class="fieldgrid ssHidden" id="ssObstacleThreshWrap"><div class="field full"><label for="bleObstacleSteeringThresholdDeciDeg">方向盘确认角度（°）</label><input id="bleObstacleSteeringThresholdDeciDeg" type="number" min="1" max="360" step="1" value="30" disabled/></div></div>
+<div class="ssStage">
+<div class="ssStageBody"><span id="ssObsReadyLine">等待障碍物源数据…</span><b class="ssStageBadge" id="bleObstacleTarget">-</b></div>
+<div class="body" style="padding:0"><div class="r"><span>触发状态 / 阻止原因</span><span id="ssObsTriggerText">—</span></div></div>
+</div>
+<div class="ssHidden" id="ssUssAdvancedSettings">
+<div class="labControlRow"><div><div class="labControlTitle">V12 雷达距离预设</div><div class="labControlSub">前后超声波 (0x20E/0x22E) 与前向雷达 (0x2BA)</div></div><select class="selectArrow labSelect" id="gearUssDistancePreset" aria-label="V12 雷达距离预设" disabled><option value="0">近</option><option value="1" selected>中（默认）</option><option value="2">远</option><option value="3">自定义</option></select></div>
+<div class="fieldgrid ssHidden" id="ssUssCustomFields">
+<div class="field"><label for="gearUssSdiBlockMax">受阻阈值（原始值）</label><input id="gearUssSdiBlockMax" type="number" min="0" max="511" step="1" value="100" disabled/></div>
+<div class="field"><label for="gearUssSdiCautionMax">谨慎阈值（原始值）</label><input id="gearUssSdiCautionMax" type="number" min="0" max="511" step="1" value="150" disabled/></div>
+<div class="field"><label for="gearUssMinValidSdi">有效雷达数（0–6 个）</label><input id="gearUssMinValidSdi" type="number" min="0" max="6" step="1" value="5" disabled/></div>
+<div class="field"><label for="gearUssRadarBlockMaxRaw">前向雷达受阻阈值（0–255）</label><input id="gearUssRadarBlockMaxRaw" type="number" min="0" max="255" step="1" value="100" disabled/></div>
+</div>
+<div class="body" style="padding:0"><div class="r"><span>超声波 前 / 后 · 前向雷达</span><span id="ssV12Sensors">—</span></div></div>
+</div>
+</div>
+</div>
+</details>
+<details class="ssCategory" id="ssScrollFeature"><summary>滚轮换挡</summary>
+<div class="ssCategoryBody">
+<div class="labControlRow"><div><div class="labControlTitle">启用滚轮换挡</div><div class="labControlSub">0x3C2 mux 1 单次脉冲边沿触发</div></div><label class="toggle"><input id="gearScrollEnabled" aria-label="启用滚轮换挡" type="checkbox" disabled/><span class="track"></span></label></div>
+<div class="ssNested ssHidden" id="ssScrollControls">
+<div class="labControlRow"><div><div class="labControlTitle">低速单次刹车授权</div><div class="labControlSub">在允许速度内踩一次刹车即可授权滚轮换挡</div></div><label class="toggle"><input id="gearScrollBrakeAuthorizationEnabled" aria-label="低速单次刹车授权" type="checkbox" checked disabled/><span class="track"></span></label></div>
+<div class="ssActionGrid">
+<div class="ssActionBox"><h4>左滚轮</h4>
+<div class="labControlRow"><div class="labControlTitle">正方向（向上）</div><select class="selectArrow labSelect" id="gearLeftPositiveAction" disabled><option value="0">无动作</option><option value="1">D</option><option value="2">R</option><option value="3">P</option><option value="4">D/R 切换</option></select></div>
+<div class="labControlRow"><div class="labControlTitle">负方向（向下）</div><select class="selectArrow labSelect" id="gearLeftNegativeAction" disabled><option value="0">无动作</option><option value="1">D</option><option value="2">R</option><option value="3">P</option><option value="4">D/R 切换</option></select></div>
+</div>
+<div class="ssActionBox"><h4>右滚轮</h4>
+<div class="labControlRow"><div class="labControlTitle">正方向（向上）</div><select class="selectArrow labSelect" id="gearRightPositiveAction" disabled><option value="0">无动作</option><option value="1">D</option><option value="2">R</option><option value="3">P</option><option value="4">D/R 切换</option></select></div>
+<div class="labControlRow"><div class="labControlTitle">负方向（向下）</div><select class="selectArrow labSelect" id="gearRightNegativeAction" disabled><option value="0">无动作</option><option value="1">D</option><option value="2">R</option><option value="3">P</option><option value="4">D/R 切换</option></select></div>
+</div>
+</div>
+</div>
+</div>
+</details>
+<details class="ssCategory" id="ssDiagWrap" open><summary>换挡闭环诊断</summary>
+<div class="ssCategoryBody"><div class="body" style="padding:0">
+<div class="r"><span>当前挡位 · 数据年龄</span><span id="ssDiagGear">—</span></div>
+<div class="r"><span>当前协议 · 模板 (0x678 / 0x229)</span><span id="ssDiagTemplates">—</span></div>
+<div class="r"><span>刹车 (物理 / 系统 / 确认帧)</span><span id="ssDiagBrake">—</span></div>
+<div class="r"><span>安全带 (占用 / 扣状态 / 门控)</span><span id="ssDiagBelt">—</span></div>
+<div class="r"><span>车速 (真实 · 整数门控)</span><span id="ssDiagSpeed">—</span></div>
+<div class="r"><span>滚轮刹车授权 / 已用次数</span><span id="ssDiagScrollCredit">—</span></div>
+<div class="r"><span>方向盘 (角度 · 基准 / 相对 · 状态)</span><span id="ssDiagSteer">—</span></div>
+<div class="r"><span>待执行 · ACK 剩余</span><span id="ssDiagPending">—</span></div>
+<div class="r"><span>最近事件 · 目标 · 阻止原因</span><span id="ssDiagLast">—</span></div>
+<div class="r"><span>发送 (0x678 / 0x229) · 成功 / 失败</span><span id="ssDiagCounts">—</span></div>
+</div></div>
+</details>
+</section></div></section>
 <section class="panel" id="panelBatteryPreheat"><div class="panelin"><div class="paneltop"><button aria-label="返回" class="backbtn">‹</button><div class="paneltitle">设置</div></div>
 <div class="panelHero">电池预热</div><div class="panelSub">电池预热和热状态。</div>
 <div class="sectionhead"><div class="sectiontitle">预热</div><div class="sectionnote">电池组</div></div>
@@ -1321,17 +1436,107 @@ async function fetchAbout(){
   catch(e){if(!$('aboutFirmwareVersion').textContent)$('aboutFirmwareVersion').textContent='Unavailable';}
 }
 let smartShiftSaved=null,smartShiftBusy=false,smartShiftGeneration=0;
-const autoShiftEditing=new Set();
-const autoShiftSwitches=['enabled','requireSeatbelt','steeringFallback','parkSteeringFallback','requireSteering'];
-const autoShiftNumbers={maxKph:['maxSpeedKph',0,8],hardCutKph:['hardCutSpeedKph',1,30],cooldownMs:['cooldownMs',0,10000],obstacleCm:['obstacleThresholdCm',1,499],pDeg:['parkConfirmDeg',1,720],drDeg:['driveReverseConfirmDeg',1,720],obstacleDeg:['obstacleConfirmDeg',1,720]};
-const autoShiftKeys=[...autoShiftSwitches,'protocol','speedBus',...Object.keys(autoShiftNumbers)];
-function renderSmartShift(s){const cfg=s?.config||{};for(const key of autoShiftKeys){const el=$('autoShift_'+key);el.disabled=smartShiftBusy||!s||s.profileSupported!==true;if(autoShiftEditing.has(key)&&!smartShiftBusy)continue;if(autoShiftSwitches.includes(key))el.checked=key==='enabled'?!!s?.executionEnabled:!!cfg[key];else el.value=key==='protocol'?(s?.protocol||'AUTO'):key==='speedBus'?(cfg.speedBus??2):(cfg[autoShiftNumbers[key][0]]??el.defaultValue);}
- for(const [field,toggle] of [['pDeg','parkSteeringFallback'],['drDeg','steeringFallback'],['obstacleDeg','requireSteering']])$('autoShift_'+field).disabled=smartShiftBusy||!s||!cfg[toggle]||s.profileSupported!==true;
- $('autoShiftState').textContent=s?.state||'Unavailable';$('autoShiftCandidate').textContent=s?(s.prearm?.candidate||s.target||'NONE')+' / '+(s.prearm?.source||s.source||'NONE'):'—';$('autoShiftReason').textContent=s?.reason||'—';$('autoShiftCounts').textContent=s?[s.engine?.sends||0,s.engine?.confirmations||0,s.engine?.failures||0].join(' / '):'—';$('autoShiftTemplates').textContent=s?(s.templates?.v12?.ready?'READY':'WAIT')+' / '+(s.templates?.v13V14?.ready?'READY':'WAIT'):'—';}
+const ssEditing=new Set();
+const ssBoolIds=['gearAutomationEnabled','gearSeatbeltSafetyEnabled','gearBrakeSafetyBypassEnabled','gearBrakeToggleEnabled','gearParkSteeringEnabled','bleObstacleFeatureEnabled','bleObstacleSteeringConfirmEnabled','gearScrollEnabled','gearScrollBrakeAuthorizationEnabled'];
+const ssIntIds={gearShiftLimit:[0,255,1],gearAutoShiftMaxSpeedKph:[0,8,1],gearCooldownMs:[100,5000,1],gearDriveReverseSteeringThresholdDeciDeg:[1,360,10],gearParkSteeringThresholdDeciDeg:[1,360,10],bleObstacleSteeringThresholdDeciDeg:[1,360,10],gearUssSdiBlockMax:[0,511,1],gearUssSdiCautionMax:[0,511,1],gearUssMinValidSdi:[0,6,1],gearUssRadarBlockMaxRaw:[0,255,1]};
+const ssSelectIds=['gearProtocolMode','gearUssDistancePreset','gearLeftPositiveAction','gearLeftNegativeAction','gearRightPositiveAction','gearRightNegativeAction'];
+const ssPresetMap=[[50,90,5,60],[100,150,5,100],[170,240,5,150]];
+const ssEventNames=['无','方向盘','滚轮','V13障碍物','V12障碍物'];
+const ssGearNames=['-','P','R','N','D'];
+const ssTargetName=v=>({0:'-',1:'P',2:'R',4:'D'}[Number(v)]||'-');
+const ssBlockNames=['无阻止','已关闭','CAN挂起','拓扑不支持','等待模板','挡位过期','挡位无效','AP激活中','超速禁用','未踩刹车','未系安全带','方向盘冲突','超出换挡次数','冷却中','已在目标挡','等待确认','确认超时','发送失败','松刹车取消','转向方向不符','已暂停'];
+const ssObsStates=['空闲','等待数据','已就绪','已触发','已暂停','等待转向','已阻止'];
+const ssV12States=['无效','通畅','谨慎','受阻'];
+function syncSmartShiftVisibility(){
+ const on=!!$('gearAutomationEnabled').checked;
+ $('ssAutomationBody').classList.toggle('ssHidden',!on);
+ $('ssBrakeControls').classList.toggle('ssHidden',!$('gearBrakeToggleEnabled').checked);
+ $('ssParkThreshWrap').classList.toggle('ssHidden',!$('gearParkSteeringEnabled').checked);
+ $('ssObstacleControls').classList.toggle('ssHidden',!$('bleObstacleFeatureEnabled').checked);
+ $('ssObstacleThreshWrap').classList.toggle('ssHidden',!$('bleObstacleSteeringConfirmEnabled').checked);
+ $('ssScrollControls').classList.toggle('ssHidden',!$('gearScrollEnabled').checked);
+ const protoMode=Number($('gearProtocolMode').value||0);
+ const actProto=Number(smartShiftSaved?.activeProtocol||0),hwGen=Number(smartShiftSaved?.detectedHardwareGen||0);
+ const showV12=protoMode===2||(protoMode===0&&(actProto===2||hwGen===12));
+ $('ssUssAdvancedSettings').classList.toggle('ssHidden',!showV12);
+ $('ssUssCustomFields').classList.toggle('ssHidden',Number($('gearUssDistancePreset').value)!==3);
+}
+function renderSmartShift(s){
+ const ready=!!s&&s.ok===true;
+ for(const id of ssBoolIds){const el=$(id);el.disabled=smartShiftBusy||!ready;if(ready&&id in s&&!ssEditing.has(id))el.checked=!!s[id];}
+ for(const [id,[lo,hi,scale]] of Object.entries(ssIntIds)){const el=$(id);el.disabled=smartShiftBusy||!ready;if(ready&&id in s&&!ssEditing.has(id)&&document.activeElement!==el){el.value=String(Math.round(Number(s[id])/scale));}}
+ for(const id of ssSelectIds){const el=$(id);el.disabled=smartShiftBusy||!ready;if(ready&&!ssEditing.has(id)){const k=(id==='gearProtocolMode')?'protocolMode':id;if(k in s)el.value=String(s[k]);}}
+ $('gearSmoothPreset').disabled=smartShiftBusy||!ready;
+ if(!ready){$('ssSaveState').textContent='不可用';syncSmartShiftVisibility();return;}
+ $('ssSaveState').textContent=s.nvsError?'NVS 错误':s.suspended?'CAN 挂起':!s.topologySupported?'拓扑不支持':s.enabled?'运行中':'待机';
+ const actProto=Number(s.activeProtocol||0),hwGen=Number(s.detectedHardwareGen||0);
+ const protoLabel=actProto===1?'V13/V14 (0x678)':actProto===2?'V12 (0x229)':hwGen===13?'V13/V14 (等待中)':hwGen===12?'V12 (等待中)':'自动识别中…';
+ $('ssProtoSub').textContent=(s.isYl?'Model Y L':'标准车型')+' · 当前：'+protoLabel;
+ $('ssObsSourceLabel').textContent=(actProto===2||hwGen===12)?'V12 超声波 (0x20E/0x22E) + 前向雷达 (0x2BA)':'V13/V14 PARTY (0x255 + 0x12B)';
+ $('bleObstacleTarget').textContent=ssTargetName(s.bleObstacleTarget);
+ if(actProto===2||hwGen===12){
+  $('ssObsReadyLine').textContent=s.v12FaultActive?'雷达故障已暂停':'前部 '+ssV12States[s.v12FrontState||0]+' · 后部 '+ssV12States[s.v12RearState||0];
+  $('ssV12Sensors').textContent='前:'+s.v12FrontValidCount+'('+s.v12FrontMinRaw+') / 后:'+s.v12RearValidCount+'('+s.v12RearMinRaw+') · 雷达:'+(s.v12RadarValid?(s.v12RadarBlocked?'受阻':'正常')+'('+s.v12RadarRaw+')':'无');
+ }else{
+  $('ssObsReadyLine').textContent='P挡就绪:'+(s.partyObstacleSourceReady?'是':'否')+' · 新鲜:'+(s.partyObstaclePairFresh?'是':'否')+' · 0x255:'+s.partyObstacleSuggestedGear+' / 0x12B:'+s.partyObstacleTorqueDirection;
+ }
+ $('ssObsTriggerText').textContent=(ssObsStates[s.bleObstacleTriggerState||0]||'-')+' / '+(ssBlockNames[s.bleObstacleTriggerReject||0]||s.bleObstacleTriggerReject);
+ $('ssDiagGear').textContent=(s.currentGearText||ssGearNames[s.currentGear||0])+' · '+(s.gearAgeMs>=0?s.gearAgeMs+'ms':'—')+(s.apActive?' (AP)':'');
+ $('ssDiagTemplates').textContent=protoLabel+' · '+(s.gearTemplate678Ready?'678就绪':'678:'+s.gearValid678Count)+' / '+(s.gearTemplate229Ready?'229就绪':'229:'+s.gearValid229Count);
+ $('ssDiagBrake').textContent=(s.gearBrakePhysical?'1':'0')+' / '+(s.gearBrakeSystem?'1':'0')+' / '+s.gearBrakeConfirmFrames+'帧 (本轮:'+s.gearShiftCountInBrake+')';
+ $('ssDiagBelt').textContent='占用 '+s.driverSeatOccupancyRaw+' / 扣 '+s.driverSeatBuckleRaw+' / '+(s.driverSeatbeltConfirmed?'已系好':'未确认')+(s.driverSeatbeltFallback3A1?' (3A1)':'');
+ $('ssDiagSpeed').textContent=((s.gearActualSpeedCx100||0)/100).toFixed(2)+' km/h · 整数 '+s.gearSpeedGateIntegerKph+' · '+(s.gearSpeedGateOpen?'开放':'关闭')+' ('+s.gearSpeedGateConfirmFrames+'帧)';
+ $('ssDiagScrollCredit').textContent=(s.gearScrollBrakeAuthorized?'已授权':'无')+' · 已用 '+s.gearScrollBrakeUsed+' 次';
+ const ang=v=>v===undefined?'—':(v/10).toFixed(1)+'°';
+ $('ssDiagSteer').textContent=(s.gearSteeringConflict?'双路冲突':s.gearSteeringValid?ang(s.gearSteeringAngleDeciDeg):'无效')+' · '+(s.gearSteeringBaselineValid?ang(s.gearSteeringBaselineDeciDeg)+' / '+ang(s.gearSteeringDeltaDeciDeg):'无基准')+' · '+(s.gearSteeringArmed?'已武装':'未武装');
+ $('ssDiagPending').textContent=(s.gearSteeringAckPending?ssTargetName(s.gearPendingTarget)+' ('+s.gearSteeringAckRemainingMs+'ms)':s.gearCooldownActive?'冷却 '+s.gearCooldownRemainingMs+'ms':'空闲');
+ $('ssDiagLast').textContent=(ssEventNames[s.gearLastEvent||0]||'-')+' → '+ssTargetName(s.gearLastAction)+' · '+(ssBlockNames[s.gearLastBlockReason||0]||s.gearLastBlockReason);
+ $('ssDiagCounts').textContent=(s.gearTx678Count||0)+' / '+(s.gearTx229Count||0)+' · '+(s.gearSuccessCount||0)+' / '+(s.gearFailureCount||0);
+ syncSmartShiftVisibility();
+}
 async function fetchSmartShift(){const g=smartShiftGeneration;try{const s=await jget('/api/smartshift/stats');if(smartShiftBusy||g!==smartShiftGeneration)return;smartShiftSaved=s;renderSmartShift(s);}catch(e){if(smartShiftBusy||g!==smartShiftGeneration)return;smartShiftSaved=null;renderSmartShift(null);}}
-async function updateSmartShift(key){if(smartShiftBusy||!smartShiftSaved)return;const el=$('autoShift_'+key);let value=autoShiftSwitches.includes(key)?(el.checked?'1':'0'):el.value;if(autoShiftNumbers[key]){const [,lo,hi]=autoShiftNumbers[key];if(!value.trim()||!Number.isInteger(Number(value))||Number(value)<lo||Number(value)>hi){return;}}
- smartShiftBusy=true;smartShiftGeneration++;renderSmartShift(smartShiftSaved);try{smartShiftSaved=await featurePostJson('/api/smartshift/update?'+new URLSearchParams({[key]:value}));}catch(e){try{smartShiftSaved=await jget('/api/smartshift/stats')}catch(x){smartShiftSaved=null}}finally{autoShiftEditing.delete(key);smartShiftBusy=false;smartShiftGeneration++;renderSmartShift(smartShiftSaved);}}
-for(const key of autoShiftKeys){$('autoShift_'+key).onchange=()=>updateSmartShift(key);if(autoShiftNumbers[key])$('autoShift_'+key).oninput=()=>autoShiftEditing.add(key);}
+async function postSmartShiftParams(params,stateMsg){
+ if(smartShiftBusy)return;
+ smartShiftBusy=true;smartShiftGeneration++;renderSmartShift(smartShiftSaved);
+ $('ssSaveState').textContent='正在保存…';
+ try{
+  smartShiftSaved=await featurePostJson('/api/smartshift/update?'+new URLSearchParams(params));
+  renderSmartShift(smartShiftSaved);
+  if(stateMsg)$('ssSaveState').textContent=stateMsg;
+ }catch(e){
+  $('ssSaveState').textContent='保存失败';
+  try{smartShiftSaved=await jget('/api/smartshift/stats');renderSmartShift(smartShiftSaved);}catch(x){smartShiftSaved=null;renderSmartShift(null);}
+ }finally{smartShiftBusy=false;smartShiftGeneration++;renderSmartShift(smartShiftSaved);}
+}
+for(const id of ssBoolIds){$(id).onchange=()=>postSmartShiftParams({[id]:$(id).checked?'1':'0'});}
+for(const [id,[lo,hi,scale]] of Object.entries(ssIntIds)){
+ const el=$(id);
+ el.oninput=()=>ssEditing.add(id);
+ el.onchange=()=>{
+  ssEditing.delete(id);
+  const raw=String(el.value||'').trim(),n=Number(raw);
+  if(!raw||!Number.isInteger(n)||n<lo||n>hi){if(smartShiftSaved&&id in smartShiftSaved)el.value=String(Math.round(Number(smartShiftSaved[id])/scale));$('ssSaveState').textContent='范围 '+lo+'..'+hi;return;}
+  const params={[id]:String(n*scale)};
+  if(id.startsWith('gearUss'))params.gearUssDistancePreset='3';
+  postSmartShiftParams(params);
+ };
+}
+for(const id of ssSelectIds){
+ $(id).onchange=()=>{
+  if(id==='gearUssDistancePreset'){
+   const pv=Number($(id).value);
+   if(pv<3){const vals=ssPresetMap[pv];$('gearUssSdiBlockMax').value=String(vals[0]);$('gearUssSdiCautionMax').value=String(vals[1]);$('gearUssMinValidSdi').value=String(vals[2]);$('gearUssRadarBlockMaxRaw').value=String(vals[3]);}
+   syncSmartShiftVisibility();
+   postSmartShiftParams({gearUssDistancePreset:String(pv)});
+  }else if(id==='gearProtocolMode'){
+   syncSmartShiftVisibility();
+   postSmartShiftParams({protocolMode:$(id).value});
+  }else{
+   postSmartShiftParams({[id]:$(id).value});
+  }
+ };
+}
+$('gearSmoothPreset').onclick=()=>postSmartShiftParams({preset:'smooth'},'已应用智能流畅参数');
 let lightingSaved=null,lightingBusy=false,lightingGeneration=0;
 function renderLighting(s){
   const bodyOk=!!s?.bodyTxSupported,stalkOk=!!s?.stalkSupported&&bodyOk;

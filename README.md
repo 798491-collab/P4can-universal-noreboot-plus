@@ -1,4 +1,4 @@
-# P4can-universal-noreboot-plus (`3.35.3.6`)
+# P4can-universal-noreboot-plus (`3.35.3.8`)
 
 > **Language / 语言**: **English** | **[简体中文说明 (README.zh-CN.md)](README.zh-CN.md)**
 
@@ -6,9 +6,8 @@ An enhanced ESP32-P4 Tesla CAN gateway firmware built upon **[CARyanChan/P4can-u
 
 While adding new lighting, networking, and diagnostic capabilities, **TLSSC Anti-Reboot (`0x331` via `tlssc_norestart.h`) strictly retains the highest TX and task priority** on CAN-B (`P4_TLSSC_NR_PRIORITY_YIELD`). Both **ESP32-P4 + ESP32-C5** (5 GHz Dual-Band & Wi-Fi 6) and **ESP32-P4 + ESP32-C6** (2.4 GHz Wi-Fi 6) boards are supported with 32 MB flash builds.
 
-> **v3.35.3.6 Updates**:
-> - Fixed vehicle sleep/wake reboot issue.
-> - Fixed minor bugs and improved overall stability (plus updated [`P4can-App-v1.3.0-multi-mode.apk`](android-app/P4can-App-v1.3.0-multi-mode.apk)).
+> **v3.35.3.8 Updates**:
+> - Optimized auto-shift interaction logic.
 
 <p align="center">
   <img src="docs/images/wifi-dns-filter.png" alt="Repeater DNS Domain Filter & 200/204 Probe Spoof" width="380" />

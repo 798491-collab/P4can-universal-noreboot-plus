@@ -1,3 +1,13 @@
+# P4-CAN Universal 3.35.3.8 — 2026-11-30
+
+Based on [VictorHall6055/P4can-universal-noreboot-plus](https://github.com/VictorHall6055/P4can-universal-noreboot-plus) (`3.35.3.8`):
+
+### English
+- Optimized auto-shift interaction logic.
+
+### 中文
+- 优化自动换挡交互逻辑。
+
 # P4-CAN Universal 3.35.3.6 — 2026-11-29
 
 Based on [VictorHall6055/P4can-universal-noreboot-plus](https://github.com/VictorHall6055/P4can-universal-noreboot-plus) (`3.35.3.6` + Android App `v1.3.0`):

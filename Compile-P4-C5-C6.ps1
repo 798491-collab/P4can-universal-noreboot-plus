@@ -93,6 +93,18 @@ foreach ($cfg in $configs) {
             continue
         }
         $compileSketch = [string]($prepared | Select-Object -Last 1)
+    } elseif (!$cfg.Chinese -and !$DryRun -and ((Split-Path -Leaf $sketch) -ne $firmwareName)) {
+        $enWork = Join-Path $destination "work\$firmwareName"
+        if (Test-Path -LiteralPath $enWork) {
+            Remove-Item -LiteralPath $enWork -Recurse -Force
+        }
+        New-Item -ItemType Directory -Path $enWork -Force | Out-Null
+        Get-ChildItem -LiteralPath $sketch -Force | Where-Object {
+            $_.Name -notin @('build_variants', 'Final-Build', '.git', '.vs', '__pycache__')
+        } | ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $enWork $_.Name) -Recurse -Force
+        }
+        $compileSketch = $enWork
     }
 
     $cliArgs = @('compile', '--jobs', '2', '--fqbn', $fqbn, '--build-path', $buildPath, '--output-dir', $artifacts)

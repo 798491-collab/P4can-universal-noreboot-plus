@@ -1,338 +1,278 @@
 #pragma once
+
+#include <stdint.h>
+#include <string.h>
+
 #include "gear_shift_pure.h"
-#include "gear_hint_display_runtime.h"
-// Application provides the native three-controller CAN transport.
 
-// Order: TX barrier -> observer mux -> execution mux, also used during recovery.
-struct GearShiftBarrierGuard {
- bool held;
- explicit GearShiftBarrierGuard(uint32_t wait=0):held(canTxBarrierMutex&&xSemaphoreTake(canTxBarrierMutex,wait)==pdTRUE){}
- ~GearShiftBarrierGuard(){if(held)xSemaphoreGive(canTxBarrierMutex);}
-};
-static gearshift::Config gearShiftConfig;
-static gearshift::ExecutionEngine gearShiftEngine;
-static portMUX_TYPE gearShiftMux = portMUX_INITIALIZER_UNLOCKED;
-static bool gearShiftConfigReadOk = true;
-static bool gearShiftConfigWriteOk = true;
-static int32_t gearShiftLastTxResult = 0;
-static uint32_t gearShiftLastTxMs = 0;
-static gearshift::Deny gearShiftLastDeny = gearshift::Deny::Disabled;
-static gearshift::SafetyInputs gearShiftLastSafety;
-static gearshift::Decision gearShiftLastDecision;
-static uint32_t gearShiftServiceCount = 0;
-static gearshift::BrakeEpochTracker gearShiftBrakeEpochTracker;
-static gearhintv12live::PrearmTracker gearShiftPrearmTracker;
-static gearhintv12live::BrakeSteeringTracker gearShiftBrakeSteeringTracker;
-static gearhintv12live::RadarSteeringTracker gearShiftRadarSteeringTracker;
-static gearhintv12live::PrearmResult gearShiftLastPrearm;
-static uint32_t gearShiftLastPrearmMs = 0;
+#ifndef P4_GEAR_SHIFT_HOST_TEST
+#include <Arduino.h>
+#include <Preferences.h>
+#include <esp_err.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
+#include <freertos/task.h>
+#include "../can_error_diag_macros.h"
+#include "../nvs_checked.h"
+#include "../p4_can.h"
+#include "../vehicle_profile.h"
+#endif
 
-static inline void gearShiftSerializeConfig(const gearshift::Config &c, uint8_t out[22]) {
-  gearshift::serializeConfig(c, out);
+#ifdef P4_GEAR_SHIFT_HOST_TEST
+extern SemaphoreHandle_t canTxBarrierMutex;
+extern volatile bool canSubsystemBusy;
+extern volatile bool canTxAdministrativeHold;
+extern bool canUsbPassive();
+extern bool canUsbTxHeld();
+extern bool activeProfileIsYl();
+extern bool activeCanAIsBody();
+extern bool activeCanBIsChassis();
+extern volatile bool vehicleProfileSetupMode;
+extern volatile bool vehicleProfileNvsError;
+extern volatile bool p4CanOnline[P4_CAN_COUNT];
+extern bool p4CanAllRunning();
+extern esp_err_t p4CanSendFrame(const CanFrame* in);
+extern void restartP4CanSafely();
+#endif
+
+namespace albert_gear_rt {
+
+static portMUX_TYPE gGearMux = portMUX_INITIALIZER_UNLOCKED;
+static albert_gear::AlbertGearController gController;
+static bool gNvsError = false;
+static uint32_t gConfigRevision = 1;
+
+static inline bool gearTopologySupported() {
+  return (activeCanAIsBody() && activeCanBIsChassis()) || activeProfileIsYl();
 }
-static inline bool gearShiftDeserializeConfig(const uint8_t *in, size_t length, gearshift::Config &c) {
-  return gearshift::deserializeConfig(in, length, c);
+
+static inline bool gearCanSuspendedLocked() {
+  return canSubsystemBusy || canTxAdministrativeHold || canUsbPassive() || canUsbTxHeld() ||
+         !p4CanAllRunning() || vehicleProfileSetupMode || vehicleProfileNvsError;
 }
+
+static inline bool persistConfigToNvs(const albert_gear::Config& cfg) {
+  uint8_t blob[sizeof(albert_gear::ConfigBlobV3)]{};
+  const size_t len = albert_gear::encodeConfigBlob(cfg, blob, sizeof(blob));
+  if (len == 0) return false;
+
+  Preferences prefs;
+  if (!prefs.begin("features", false)) {
+    gNvsError = true;
+    return false;
+  }
+  const size_t written = prefs.putBytes("autoShiftCfg", blob, len);
+  prefs.end();
+  if (written != len) {
+    gNvsError = true;
+    return false;
+  }
+
+  // Verify read-back through CheckedPreferences when available
+#ifdef P4_CAN_DIAG_NVS_WRITE
+  CheckedPreferences verify;
+  if (!verify.begin("features", true)) {
+    gNvsError = true;
+    return false;
+  }
+  uint8_t checkBuf[sizeof(albert_gear::ConfigBlobV3)]{};
+  const size_t gotLen = verify.getBytes("autoShiftCfg", checkBuf, sizeof(checkBuf));
+  const bool verifyOk = verify.ok() && gotLen == len && memcmp(checkBuf, blob, len) == 0;
+  verify.end();
+  if (!verifyOk) {
+    gNvsError = true;
+    return false;
+  }
+#endif
+  gNvsError = false;
+  return true;
+}
+
+}  // namespace albert_gear_rt
+
 static inline void gearShiftConfigLoad() {
-  gearshift::Config loaded;
-  Preferences prefs;
-  const bool opened = prefs.begin("features", true);
-  const bool present = opened && prefs.isKey("autoShiftCfg");
-  uint8_t bytes[22] = {};
-  const size_t length = opened && present ? prefs.getBytesLength("autoShiftCfg") : 0;
-  const bool read = present && (length == 16 || length == 18 || length == 20 || length == 22) &&
-      prefs.getBytes("autoShiftCfg", bytes, sizeof(bytes)) == length;
-  gearShiftConfigReadOk = opened && (!present || (read && gearShiftDeserializeConfig(bytes, length, loaded)));
-  prefs.end();
-  if (!gearShiftConfigReadOk) loaded.enabled = false;
-  portENTER_CRITICAL(&gearShiftMux);
-  gearShiftConfig = loaded;
-  if (!gearShiftConfigReadOk) gearShiftEngine.reset();
-  portEXIT_CRITICAL(&gearShiftMux);
-}
-static inline bool gearShiftConfigSave(const gearshift::Config &candidate) {
-  if (!gearshift::configValid(candidate)) return false;
-  GearShiftBarrierGuard barrier(pdMS_TO_TICKS(100));if(!barrier.held)return false;
-  uint8_t bytes[22];
-  gearShiftSerializeConfig(candidate, bytes);
-  uint8_t expected[22];memcpy(expected,bytes,sizeof(bytes));
-  Preferences prefs;
-  if (!prefs.begin("features", false)) return false;
-  const size_t written = prefs.putBytes("autoShiftCfg", bytes, sizeof(bytes));
-  const bool ok = written == sizeof(bytes) && prefs.getBytesLength("autoShiftCfg") == sizeof(bytes) &&
-      prefs.getBytes("autoShiftCfg", bytes, sizeof(bytes)) == sizeof(bytes) && memcmp(bytes,expected,sizeof(bytes))==0;
-  prefs.end();
-  gearShiftConfigWriteOk = ok;
-  if (!ok) return false;
-  gearShiftConfigReadOk = true;
-  portENTER_CRITICAL(&gearShiftMux);
-  uint8_t previous[22];
-  gearShiftSerializeConfig(gearShiftConfig, previous);
-  if (memcmp(previous, bytes, sizeof(bytes)) != 0) {
-    gearShiftPrearmTracker.reset();
-    gearShiftBrakeSteeringTracker.reset();
-    gearShiftRadarSteeringTracker.reset();
-    gearShiftLastPrearm = {};
+  albert_gear::Config loaded{};
+  bool haveStored = false;
+
+  CheckedPreferences prefs;
+  if (prefs.begin("features", true)) {
+    const size_t blobLen = prefs.getBytesLength("autoShiftCfg");
+    if (blobLen == sizeof(albert_gear::ConfigBlobV3)) {
+      uint8_t buf[sizeof(albert_gear::ConfigBlobV3)]{};
+      if (prefs.getBytes("autoShiftCfg", buf, sizeof(buf)) == sizeof(buf) &&
+          albert_gear::decodeConfigBlob(buf, sizeof(buf), loaded)) {
+        haveStored = true;
+      }
+    }
+    albert_gear_rt::gNvsError = !prefs.ok();
+    prefs.end();
+  } else {
+    albert_gear_rt::gNvsError = true;
   }
-  gearShiftConfig = candidate;
-  // Do not clear ExecutionEngine here: disable/re-enable must not bypass the
-  // one-request-per-brake-press interlock.
-  portEXIT_CRITICAL(&gearShiftMux);
-  return true;
-}
-static inline gearshift::Config gearShiftConfigSnapshot() {
-  gearshift::Config out;
-  portENTER_CRITICAL(&gearShiftMux);
-  out = gearShiftConfig;
-  portEXIT_CRITICAL(&gearShiftMux);
-  return out;
+
+  if (!haveStored) {
+    loaded = albert_gear::Config{};
+    albert_gear::sanitizeConfig(loaded);
+  }
+
+  portENTER_CRITICAL(&albert_gear_rt::gGearMux);
+  albert_gear_rt::gController.setConfig(loaded);
+  albert_gear_rt::gController.setEnvironment(albert_gear_rt::gearTopologySupported(), false);
+  portEXIT_CRITICAL(&albert_gear_rt::gGearMux);
 }
 
-static inline gearshift::SafetyInputs gearShiftSafetyFromInputs(
-    const gearhintv12live::Inputs &in, uint32_t now,
-    bool brakeApplyRequired) {
-  gearshift::SafetyInputs out;
-  out.gear = in.gear;
-  out.driverBrake = in.driverBrake;
-  out.brakeApply = in.brakeApply;
-  out.accelerator = in.accelRaw;
-  out.speedCentiKph = in.speedCentiKph;
-  const auto &speed = in.tracks[gearhintv12live::Speed];
-  out.speedValid = speed.seen && speed.valid &&
-      static_cast<uint32_t>(now - speed.frame.observedMs) < gearhintv12live::kFreshMs &&
-      gearhintv12live::speedRaw(speed.frame.data) != 4095;
-  out.leftFront = in.leftFront;
-  out.leftRear = in.leftRear;
-  out.rightFront = in.rightFront;
-  out.rightRear = in.rightRear;
-  out.trunk = in.trunk;
-  out.buckle = in.buckle;
-  out.brakeApplyRequired = brakeApplyRequired;
-  // Stale cached values must never satisfy final execution authorization.
-  if (!gearhintv12live::freshTrack(in.tracks[gearhintv12live::Gear], now))
-    out.gear = out.accelerator = -1;
-  if (!gearhintv12live::freshTrack(in.tracks[gearhintv12live::Brake], now))
-    out.driverBrake = out.brakeApply = -1;
-  if (!gearhintv12live::freshTrack(in.tracks[gearhintv12live::LeftDoors], now))
-    out.leftFront = out.leftRear = -1;
-  if (!gearhintv12live::freshTrack(in.tracks[gearhintv12live::RightDoors], now))
-    out.rightFront = out.rightRear = out.trunk = -1;
-  if (!gearhintv12live::freshTrack(in.tracks[gearhintv12live::Buckle], now)) out.buckle = -1;
-  return out;
+// Note: can_runtime.h calls gearShiftInvalidateInputs() while ALREADY holding canTxBarrierMutex.
+// Never acquire canTxBarrierMutex here; use gGearMux only.
+static inline void gearShiftInvalidateInputs() {
+  const uint32_t nowMs = static_cast<uint32_t>(millis());
+  portENTER_CRITICAL(&albert_gear_rt::gGearMux);
+  albert_gear_rt::gController.invalidateInputs(nowMs, true);
+  portEXIT_CRITICAL(&albert_gear_rt::gGearMux);
 }
-// Caller holds gearShiftMux. Age the service snapshot rather than renewing a
-// candidate's TTL every time an HTTP request reads the cached result.
-static inline gearhintv12live::PrearmResult gearShiftPrearmSnapshot(uint32_t now) {
-  auto out = gearShiftLastPrearm;
-  const uint32_t age = now - gearShiftLastPrearmMs;
-  if (out.remainingMs && out.remainingMs <= age) {
-    out.ready = false; out.candidate = gearhintv12live::Candidate::None;
-    out.remainingMs = 0;
-    if (!out.speedCut) out.reason = gearhintv12live::Reason::Stale;
-  } else if (out.remainingMs > age) out.remainingMs -= age;
-  return out;
-}
-static inline bool gearShiftProfileAvailable(const gearshift::Config &cfg) {
-  if (vehicleProfileSetupMode || vehicleProfileNvsError || canSubsystemBusy ||
-      canUsbTxHeld() || canUsbPassive() || canTxAdministrativeHold) return false;
-  if (!activeCanAIsBody() || !activeCanBIsChassis() || cfg.speedBus > 2) return false;
-  for (uint8_t bus = 0; bus < P4_CAN_COUNT; ++bus) {
-    if (!p4CanOnline[bus] || p4CanState[bus] != TWAI_STATE_RUNNING) return false;
-  }
-  return true;
-}
-static inline gearshift::Decision gearShiftDecisionSnapshot(
-    const gearshift::Config &cfg, const gearhint::DisplayHintObserver &vision,
-    gearhintv12live::Observer &live, uint8_t speedBus, uint32_t now,
-    bool profileAvailable, gearshift::SafetyInputs &safety,
-    gearhintv12live::Inputs &liveInputs,
-    gearhintv12live::PrearmResult &prearm) {
-  // No radar scan or candidate/steering evaluation above the hard limit.
-  auto in=live.inputs(speedBus,now,false);
-  liveInputs=in;
-  safety=gearShiftSafetyFromInputs(in,now,activeVehicleProfile != VEHICLE_MODEL_Y_JUNIPER);
-  const bool speedCut=gearhintv12live::hardSpeedCut(in,now,cfg.hardCutSpeedKph);
-  live.setDecisionSpeedCut(speedCut || !safety.speedValid);
-  if(speedCut || !profileAvailable || !safety.speedValid) {
-    gearShiftPrearmTracker.reset(); prearm={}; prearm.speedCut=speedCut;
-    prearm.reason=speedCut?gearhintv12live::Reason::HardSpeedCut:
-        !profileAvailable?gearhintv12live::Reason::ReceiverUnavailable:gearhintv12live::Reason::SpeedInvalid;
-    return {};
-  }
-  in=live.inputs(speedBus,now);
-  liveInputs=in;
-  gearhintv12live::Config liveCfg;
-  liveCfg.requireSeatbelt=cfg.requireSeatbelt; liveCfg.requireSteering=cfg.requireSteering;
-  liveCfg.steeringFallback=cfg.steeringFallback; liveCfg.parkSteeringFallback=cfg.parkSteeringFallback;
-  liveCfg.maxSpeedKph=cfg.maxSpeedKph; liveCfg.hardCutSpeedKph=cfg.hardCutSpeedKph;
-  liveCfg.cooldownMs=cfg.cooldownMs; liveCfg.pConfirmDeg=cfg.parkConfirmDeg;
-  liveCfg.drConfirmDeg=cfg.driveReverseConfirmDeg; liveCfg.obstacleDeg=cfg.obstacleConfirmDeg;
-  liveCfg.obstacleThresholdCm=cfg.obstacleThresholdCm;
-  // The 2021 Model Y field observation maps negative relative motion to left.
-  // Juniper has not been calibrated, so its P selector remains display-only.
-  liveCfg.parkSteeringCalibrated=activeVehicleProfile==VEHICLE_MODEL_Y_LEGACY;
-  liveCfg.parkSteeringLeftIsNegative=true;
-  gearhint::HintResult pair;
-  if(cfg.protocol!=gearshift::Protocol::V12)
-    pair=vision.result(now,profileAvailable,gearhint::kPrearmPairHoldMs);
-  gearhintv12live::Proposal visionProposal;
-  if(pair.hint!=gearhint::DisplayHint::None) {
-    visionProposal.candidate=pair.hint==gearhint::DisplayHint::Forward?
-        gearhintv12live::Candidate::Forward:gearhintv12live::Candidate::Reverse;
-    visionProposal.reason=gearhintv12live::Reason::CandidateReady;
-    visionProposal.rule="V13V14_PAIR";
-  }
-  const bool visionSelected=cfg.protocol==gearshift::Protocol::V13V14 ||
-      (cfg.protocol==gearshift::Protocol::Auto&&visionProposal.candidate!=gearhintv12live::Candidate::None&&
-       !gearhintv12live::sameGear(visionProposal.candidate,in.gear));
-  if(cfg.protocol==gearshift::Protocol::Auto&&visionSelected) {
-    auto radar=in.front.valid&&in.rear.valid?gearhintv12live::propose(in,liveCfg):gearhintv12live::Proposal{};
-    if(gearhintv12live::sameGear(radar.candidate,in.gear)) radar={};
-    if(radar.candidate!=gearhintv12live::Candidate::None&&radar.candidate!=visionProposal.candidate) {
-      gearShiftPrearmTracker.reset(); prearm={};
-      prearm.reason=gearhintv12live::Reason::ProbeUnknown;return {};
+
+static inline void gearShiftObserveRaw(uint8_t physicalBus, uint32_t canId, uint8_t dlc, bool ext,
+                                       bool rtr, const uint8_t* data) {
+  if (ext || rtr || !data || dlc > 8) return;
+
+  const uint32_t nowMs = static_cast<uint32_t>(millis());
+  const bool isYl = activeProfileIsYl();
+
+  if (!isYl) {
+    // Standard Triple topology: P4_BODY(0)=Veh, P4_CHASSIS(1)=Ch, P4_PARTY(2)=Party
+    if (physicalBus == P4_BODY) {
+      if (canId == 0x678 || canId == 0x229 || canId == 0x129 || canId == 0x3C2 ||
+          canId == 0x2BA || canId == 0x3A1) {
+        portENTER_CRITICAL(&albert_gear_rt::gGearMux);
+        albert_gear_rt::gController.onCanFrame(albert_gear::LogicalBus::Veh, canId, dlc, data,
+                                               nowMs);
+        portEXIT_CRITICAL(&albert_gear_rt::gGearMux);
+      }
+      return;
     }
+    if (physicalBus == P4_CHASSIS) {
+      if (canId == 0x118 || canId == 0x145 || canId == 0x257 || canId == 0x129 ||
+          canId == 0x399 || canId == 0x20E || canId == 0x22E || canId == 0x32E ||
+          canId == 0x33E || canId == 0x389) {
+        portENTER_CRITICAL(&albert_gear_rt::gGearMux);
+        albert_gear_rt::gController.onCanFrame(albert_gear::LogicalBus::Ch, canId, dlc, data,
+                                               nowMs);
+        portEXIT_CRITICAL(&albert_gear_rt::gGearMux);
+      }
+      return;
+    }
+    if (physicalBus == P4_PARTY) {
+      if (canId == 0x30A || canId == 0x255 || canId == 0x12B) {
+        portENTER_CRITICAL(&albert_gear_rt::gGearMux);
+        albert_gear_rt::gController.onCanFrame(albert_gear::LogicalBus::Party, canId, dlc, data,
+                                               nowMs);
+        portEXIT_CRITICAL(&albert_gear_rt::gGearMux);
+      }
+      return;
+    }
+    return;
   }
-  prearm=gearShiftPrearmTracker.update(in,now,liveCfg,visionSelected?&visionProposal:nullptr);
-  if(prearm.source==gearhintv12live::CandidateSource::VehiclePair&&pair.remainingMs<prearm.remainingMs)
-    prearm.remainingMs=pair.remainingMs;
-  gearshift::Decision decision;
-  if(prearm.ready&&!(prearm.radarSteeringRequired&&
-      prearm.source==gearhintv12live::CandidateSource::Radar)) {
-    decision.valid=true;
-    decision.target=prearm.candidate==gearhintv12live::Candidate::Forward?gearshift::Target::Drive:gearshift::Target::Reverse;
-    decision.source=gearhintv12live::sourceName(prearm.source);
+
+  // Model Y L Triple topology:
+  //   P4_BODY(0)  -> Veh (0x678/0x229 TX templates, 0x129 VEH, 0x3C2, 0x2BA, 0x3A1, fallback 0x145)
+  //   P4_PARTY(2) -> Ch (0x118, 0x145, 0x257, 0x129 CH, 0x399, 0x20E, 0x22E, 0x32E, 0x33E, 0x389)
+  //               + Party (0x30A, 0x255, 0x12B)
+  if (physicalBus == P4_BODY) {
+    if (canId == 0x678 || canId == 0x229 || canId == 0x129 || canId == 0x3C2 || canId == 0x2BA ||
+        canId == 0x3A1) {
+      portENTER_CRITICAL(&albert_gear_rt::gGearMux);
+      albert_gear_rt::gController.onCanFrame(albert_gear::LogicalBus::Veh, canId, dlc, data, nowMs);
+      portEXIT_CRITICAL(&albert_gear_rt::gGearMux);
+    } else if (canId == 0x145) {
+      portENTER_CRITICAL(&albert_gear_rt::gGearMux);
+      albert_gear_rt::gController.onFallbackBrakeFrame(data, dlc, nowMs);
+      portEXIT_CRITICAL(&albert_gear_rt::gGearMux);
+    }
+    return;
   }
-  return decision;
+
+  if (physicalBus == P4_PARTY) {
+    if (canId == 0x30A || canId == 0x255 || canId == 0x12B) {
+      portENTER_CRITICAL(&albert_gear_rt::gGearMux);
+      albert_gear_rt::gController.onCanFrame(albert_gear::LogicalBus::Party, canId, dlc, data,
+                                             nowMs);
+      portEXIT_CRITICAL(&albert_gear_rt::gGearMux);
+    } else if (canId == 0x118 || canId == 0x145 || canId == 0x257 || canId == 0x129 ||
+               canId == 0x399 || canId == 0x20E || canId == 0x22E || canId == 0x32E ||
+               canId == 0x33E || canId == 0x389) {
+      portENTER_CRITICAL(&albert_gear_rt::gGearMux);
+      albert_gear_rt::gController.onCanFrame(albert_gear::LogicalBus::Ch, canId, dlc, data, nowMs);
+      portEXIT_CRITICAL(&albert_gear_rt::gGearMux);
+    }
+    return;
+  }
+}
+
+static inline void gearHintDisplayObserveRaw(uint8_t bus, uint32_t canId, uint8_t dlc, bool ext,
+                                             bool rtr, const uint8_t* data) {
+  gearShiftObserveRaw(bus, canId, dlc, ext, rtr, data);
 }
 
 static inline void gearShiftServiceTick() {
-  static uint32_t nextServiceMs = 0;
-  const uint32_t now = static_cast<uint32_t>(millis());
-  if (static_cast<int32_t>(now - nextServiceMs) < 0) return;
-  GearShiftBarrierGuard barrier;if(!barrier.held)return;
-  nextServiceMs = now + 10; // reduced to 100ms by hard speed cut below
+  if (!canTxBarrierMutex) return;
+  if (xSemaphoreTake(canTxBarrierMutex, pdMS_TO_TICKS(10)) != pdTRUE) return;
 
-  gearshift::Action action;
-  gearshift::Config cfg;
-  gearshift::EngineState engineState;
-  gearshift::TemplateObserver templates;
-  gearshift::SafetyInputs safety;
-  gearshift::Decision decision;
-  gearhintv12live::Inputs liveInputs;
-  bool profileAvailable = false;
-  bool txFailed = false;
-  CanFrame frame = {};
+  const uint32_t nowMs = static_cast<uint32_t>(millis());
+  const bool topoSupported = albert_gear_rt::gearTopologySupported();
+  const bool suspended = albert_gear_rt::gearCanSuspendedLocked();
+  albert_gear::TxFrameRequest txReq{};
 
-  // Keep the receive observers stable while the one-shot action is built and
-  // submitted. p4CanSendFrame() is non-blocking; this critical section is short.
-  portENTER_CRITICAL(&gearHintDisplayMux);
-  portENTER_CRITICAL(&gearShiftMux);
-  cfg = gearShiftConfig;
-  templates = gearShiftTemplateObserver;
-  profileAvailable = gearShiftProfileAvailable(cfg);
-  gearhintv12live::PrearmResult prearm;
-  decision = gearShiftDecisionSnapshot(cfg, gearHintPrearmVisionObserver,
-      gearHintV12LiveObserver, cfg.speedBus, now, profileAvailable, safety,
-      liveInputs, prearm);
-  gearShiftLastPrearmMs = now;
-  if(prearm.speedCut) nextServiceMs = now + 100;
-  const bool brakePressed = safety.driverBrake == 2;
-  safety.brakeEdge = gearShiftBrakeEpochTracker.update(
-      brakePressed, safety.driverBrake == 1 || safety.driverBrake == 2);
-  safety.brakeEpoch = gearShiftBrakeEpochTracker.epoch();
-  safety.brakeEpochValid = gearShiftBrakeEpochTracker.armed(brakePressed);
-  // D/R radar steering confirmation is brake-first. A ready radar candidate
-  // on the edge locks radar priority; relative wheel motion then executes.
-  bool radarPriority=false;
-  if(cfg.requireSteering&&liveInputs.gear!=1&&!prearm.speedCut&&profileAvailable) {
-    gearhintv12live::Config liveCfg;
-    liveCfg.requireSeatbelt=cfg.requireSeatbelt; liveCfg.requireSteering=cfg.requireSteering;
-    liveCfg.steeringFallback=cfg.steeringFallback; liveCfg.parkSteeringFallback=cfg.parkSteeringFallback;
-    liveCfg.maxSpeedKph=cfg.maxSpeedKph; liveCfg.hardCutSpeedKph=cfg.hardCutSpeedKph;
-    liveCfg.cooldownMs=cfg.cooldownMs; liveCfg.pConfirmDeg=cfg.parkConfirmDeg;
-    liveCfg.drConfirmDeg=cfg.driveReverseConfirmDeg; liveCfg.obstacleDeg=cfg.obstacleConfirmDeg;
-    liveCfg.obstacleThresholdCm=cfg.obstacleThresholdCm;
-    auto radar=gearShiftRadarSteeringTracker.update(liveInputs,now,liveCfg,
-        safety.brakeEpoch,safety.brakeEdge,safety.brakeEpochValid,
-        prearm.ready&&prearm.source==gearhintv12live::CandidateSource::Radar,
-        prearm.candidate);
-    if(radar.radarPriority) {
-      prearm=radar; radarPriority=true;
-      if(radar.ready) {
-        decision.valid=true;
-        decision.target=radar.candidate==gearhintv12live::Candidate::Forward?
-            gearshift::Target::Drive:gearshift::Target::Reverse;
-        decision.source=gearhintv12live::sourceName(radar.source);
-        decision.authorizeDuringBrakeHold=true;
-      }
+  portENTER_CRITICAL(&albert_gear_rt::gGearMux);
+  albert_gear_rt::gController.setEnvironment(topoSupported, suspended);
+  const bool shouldTx = albert_gear_rt::gController.tick(nowMs, txReq);
+  portEXIT_CRITICAL(&albert_gear_rt::gGearMux);
+
+  if (shouldTx && !suspended && topoSupported && txReq.dlc > 0 && txReq.dlc <= 8) {
+    CanFrame frame{};
+    frame.bus = P4_BODY;  // VEH TX target in both TRIPLE_STANDARD and TRIPLE_YL
+    frame.can_id = txReq.id;
+    frame.can_dlc = txReq.dlc;
+    memcpy(frame.data, txReq.data, txReq.dlc);
+    if (p4CanSendFrame(&frame) != ESP_OK) {
+      portENTER_CRITICAL(&albert_gear_rt::gGearMux);
+      albert_gear_rt::gController.notifyTxSendFailed(static_cast<uint32_t>(millis()));
+      portEXIT_CRITICAL(&albert_gear_rt::gGearMux);
     }
   }
-  // Radar/pair keeps its pre-brake candidate priority. Only when it has no
-  // executable candidate does brake-held manual steering record a baseline and
-  // potentially trigger during the same pedal press.
-  if(!decision.valid && !prearm.speedCut && profileAvailable && !radarPriority) {
-    const bool manualEnabled=liveInputs.gear==1?cfg.parkSteeringFallback:cfg.steeringFallback;
-    if(manualEnabled) {
-      gearhintv12live::Config liveCfg;
-      liveCfg.requireSeatbelt=cfg.requireSeatbelt; liveCfg.requireSteering=cfg.requireSteering;
-      liveCfg.steeringFallback=cfg.steeringFallback; liveCfg.parkSteeringFallback=cfg.parkSteeringFallback;
-      liveCfg.parkSteeringCalibrated=activeVehicleProfile==VEHICLE_MODEL_Y_LEGACY;
-      liveCfg.parkSteeringLeftIsNegative=true;
-      liveCfg.maxSpeedKph=cfg.maxSpeedKph; liveCfg.hardCutSpeedKph=cfg.hardCutSpeedKph;
-      liveCfg.cooldownMs=cfg.cooldownMs; liveCfg.pConfirmDeg=cfg.parkConfirmDeg;
-      liveCfg.drConfirmDeg=cfg.driveReverseConfirmDeg; liveCfg.obstacleDeg=cfg.obstacleConfirmDeg;
-      liveCfg.obstacleThresholdCm=cfg.obstacleThresholdCm;
-      auto manual=gearShiftBrakeSteeringTracker.update(liveInputs,now,liveCfg,
-          safety.brakeEpoch,safety.brakeEdge,safety.brakeEpochValid);
-      prearm=manual;
-      if(manual.ready) {
-        decision.valid=true;
-        decision.target=manual.candidate==gearhintv12live::Candidate::Forward?
-            gearshift::Target::Drive:gearshift::Target::Reverse;
-        decision.source=gearhintv12live::sourceName(manual.source);
-        decision.authorizeDuringBrakeHold=true;
-      }
-    }
-  }
-  action = gearShiftEngine.service(now, profileAvailable, safety, cfg,
-                                   decision, templates);
-  gearShiftLastPrearm = prearm;
-  engineState = gearShiftEngine.state;
-  gearShiftLastDeny = action.reason;
-  if(prearm.speedCut) gearShiftLastDeny = gearshift::Deny::HardSpeedCut;
-  gearShiftLastSafety = safety;
-  gearShiftLastDecision = decision;
-  if (gearShiftServiceCount != UINT32_MAX) ++gearShiftServiceCount;
-  portEXIT_CRITICAL(&gearShiftMux);
 
-  if (action.send) {
-    frame.bus = P4_BODY;
-    frame.can_id = action.canId;
-    frame.can_dlc = action.dlc;
-    memcpy(frame.data, action.data, sizeof(frame.data));
-    const esp_err_t result = p4CanSendFrame(&frame);
-    gearShiftLastTxResult = static_cast<int32_t>(result);
-    gearShiftLastTxMs = now;
-    txFailed = result != ESP_OK;
-    if (txFailed) {
-      portENTER_CRITICAL(&gearShiftMux);
-      gearShiftEngine.state.state = gearshift::ExecutionState::Failed;
-      gearShiftEngine.state.resultMs = now;
-      gearShiftEngine.state.lastAttemptMs = now;
-      if (gearShiftEngine.state.failures != UINT32_MAX) ++gearShiftEngine.state.failures;
-      engineState = gearShiftEngine.state;
-      gearShiftLastDeny = gearshift::Deny::TxFailed;
-      portEXIT_CRITICAL(&gearShiftMux);
-    }
-  }
-  portEXIT_CRITICAL(&gearHintDisplayMux);
+  xSemaphoreGive(canTxBarrierMutex);
 }
 
-// Caller owns the TX barrier during a recovery epoch transition.
-static void gearShiftInvalidateInputs(){
- for(uint8_t bus=0;bus<3;bus++)gearHintDisplayInvalidateBus(bus);
- portENTER_CRITICAL(&gearShiftMux);gearShiftPrearmTracker.reset();gearShiftBrakeSteeringTracker.reset();gearShiftRadarSteeringTracker.reset();gearShiftLastPrearm={};portEXIT_CRITICAL(&gearShiftMux);
- // Preserve the brake epoch / consumed-action state: recovery cannot create a new press.
+static inline void gearShiftTask(void* param) {
+  (void)param;
+  TickType_t lastWake = xTaskGetTickCount();
+  for (;;) {
+    gearShiftServiceTick();
+    vTaskDelayUntil(&lastWake, pdMS_TO_TICKS(10));
+  }
 }
-static void gearShiftTask(void*){for(;;){gearShiftServiceTick();vTaskDelay(pdMS_TO_TICKS(10));}}
+
+static inline void gearShiftSnapshot(albert_gear::Config& outCfg,
+                                     albert_gear::StatusSnapshot& outStats,
+                                     bool& outNvsError,
+                                     uint32_t& outRev) {
+  const uint32_t nowMs = static_cast<uint32_t>(millis());
+  portENTER_CRITICAL(&albert_gear_rt::gGearMux);
+  outCfg = albert_gear_rt::gController.config();
+  outStats = albert_gear_rt::gController.snapshot(nowMs);
+  outNvsError = albert_gear_rt::gNvsError;
+  outRev = albert_gear_rt::gConfigRevision;
+  portEXIT_CRITICAL(&albert_gear_rt::gGearMux);
+}
+
+static inline bool gearShiftApplyAndSaveConfig(const albert_gear::Config& candidate) {
+  albert_gear::Config normalized = candidate;
+  albert_gear::sanitizeConfig(normalized);
+  if (!albert_gear_rt::persistConfigToNvs(normalized)) {
+    return false;
+  }
+  portENTER_CRITICAL(&albert_gear_rt::gGearMux);
+  albert_gear_rt::gController.setConfig(normalized);
+  ++albert_gear_rt::gConfigRevision;
+  portEXIT_CRITICAL(&albert_gear_rt::gGearMux);
+  return true;
+}

@@ -1,192 +1,254 @@
-#include "../gear_shift_pure.h"
 #include <cassert>
-#include <cstdio>
+#include <cstdint>
 #include <cstring>
+#include <iostream>
+#include <vector>
 
-using namespace gearshift;
+#include "../gear_shift_pure.h"
 
-static void fill678(Template &t, uint32_t now, uint8_t counter=3) {
-  uint8_t d[7]={};
-  d[1]=counter; for(uint8_t i=2;i<7;++i)d[i]=i;
-  d[0]=sum8(d+1,6,0x7E);
-  memset(t.data,0,sizeof(t.data)); t.dlc=7; t.observedMs=now; t.count=kTemplateMinCount; t.seen=true;
-  memcpy(t.data,d,sizeof(d));
+namespace {
+
+using namespace albert_gear;
+
+void make0x678(uint8_t counter, uint8_t nibble, uint8_t out[7]) {
+  out[1] = static_cast<uint8_t>(((nibble & 0x0F) << 4) | (counter & 0x0F));
+  out[2] = 0x11;
+  out[3] = 0x22;
+  out[4] = 0x33;
+  out[5] = 0x44;
+  out[6] = 0x55;
+  uint16_t sum = 0x7E;
+  for (int i = 1; i <= 6; ++i) sum += out[i];
+  out[0] = static_cast<uint8_t>(sum & 0xFF);
 }
-static void fill229(Template &t, uint32_t now, uint8_t counter=3) {
-  uint8_t d[8]={}; d[1]=counter; d[2]=1;
-  d[0]=v12Checksum(0,counter);
-  memset(t.data,0,sizeof(t.data)); t.dlc=3; t.observedMs=now; t.count=kTemplateMinCount; t.seen=true;
-  memcpy(t.data,d,sizeof(d));
+
+void make0x229(uint8_t counter, uint8_t code, uint8_t out[8]) {
+  static constexpr uint8_t kGearTable[8] = {0x00, 0xE0, 0xEF, 0x0F, 0xF1, 0xE9, 0x00, 0x00};
+  static constexpr uint8_t kCountTable[16] = {0x46, 0x44, 0x52, 0x6D, 0x43, 0x41, 0xDD, 0xF9,
+                                              0x4C, 0xA5, 0xF6, 0x8C, 0x49, 0x2F, 0x31, 0x3B};
+  std::memset(out, 0, 8);
+  out[0] = static_cast<uint8_t>(kGearTable[code & 7] ^ kCountTable[counter & 0x0F]);
+  out[1] = static_cast<uint8_t>(((code & 7) << 4) | (counter & 0x0F));
 }
-static SafetyInputs safe() {
-  SafetyInputs s; s.gear=1; s.driverBrake=2; s.brakeApply=1; s.accelerator=0;
-  s.speedCentiKph=0; s.speedValid=true; s.leftFront=2; s.leftRear=2;
-  s.rightFront=2; s.rightRear=2; s.trunk=2; s.buckle=2; s.brakeEpoch=1; s.brakeEpochValid=true; s.brakeEdge=true; return s;
+
+void feedGear(AlbertGearController& c, uint8_t gearCode, uint32_t t) {
+  uint8_t d[8]{};
+  d[2] = static_cast<uint8_t>((gearCode & 7) << 5);
+  c.onCanFrame(LogicalBus::Ch, 0x118, 8, d, t);
 }
-static Config active229() {
-  Config c; c.enabled=true; c.protocol=Protocol::V12; return c;
+
+void feedBrake(AlbertGearController& c, bool pressed, uint32_t t) {
+  uint8_t d[8]{};
+  d[3] = pressed ? 0x40 : 0x00;
+  c.onCanFrame(LogicalBus::Ch, 0x145, 8, d, t);
 }
+
+void feedBelt30a(AlbertGearController& c, bool buckled, uint32_t t) {
+  uint8_t d[8]{};
+  d[0] = static_cast<uint8_t>((buckled ? (1 << 3) : 0) | 1);
+  uint16_t sum = 0x0D;
+  for (int i = 0; i < 7; ++i) sum += d[i];
+  d[7] = static_cast<uint8_t>(sum & 0xFF);
+  c.onCanFrame(LogicalBus::Party, 0x30A, 8, d, t);
+}
+
+void feedBelt3a1(AlbertGearController& c, bool buckled, uint32_t t) {
+  uint8_t d[8]{};
+  d[0] = 0x80;  // occupied
+  d[3] = buckled ? 0x40 : 0x00;
+  d[4] = 0x00;
+  d[6] = 0x02;  // mux2
+  uint16_t sum = 0xC0;
+  for (int i = 0; i < 7; ++i) sum += d[i];
+  d[7] = static_cast<uint8_t>(sum & 0xFF);
+  c.onCanFrame(LogicalBus::Veh, 0x3A1, 8, d, t);
+}
+
+void feedSpeedCx100(AlbertGearController& c, int32_t targetCx100, uint32_t t) {
+  const uint16_t raw13 = static_cast<uint16_t>(500 + targetCx100 / 8);
+  uint8_t d[8]{};
+  d[5] = static_cast<uint8_t>((raw13 & 0x1F) << 3);
+  d[6] = static_cast<uint8_t>((raw13 >> 5) & 0xFF);
+  c.onCanFrame(LogicalBus::Ch, 0x257, 8, d, t);
+}
+
+void feedSteer(AlbertGearController& c, LogicalBus bus, int32_t deciDeg, uint32_t t) {
+  const int32_t raw = 8192 - deciDeg;
+  uint8_t d[8]{};
+  d[1] = 0x00;
+  d[2] = static_cast<uint8_t>(raw & 0xFF);
+  d[3] = static_cast<uint8_t>((raw >> 8) & 0x3F);
+  c.onCanFrame(bus, 0x129, 8, d, t);
+}
+
+void feedScroll(AlbertGearController& c, int8_t left, int8_t right, uint32_t t) {
+  uint8_t d[8]{};
+  d[0] = 0x01;
+  d[2] = static_cast<uint8_t>(left & 0x3F);
+  d[3] = static_cast<uint8_t>(right & 0x3F);
+  c.onCanFrame(LogicalBus::Veh, 0x3C2, 8, d, t);
+}
+
+void packUss(const uint16_t vals[6], uint8_t out[8]) {
+  std::memset(out, 0, 8);
+  for (int i = 0, bitBase = 0; i < 6; ++i, bitBase += 9) {
+    for (int b = 0; b < 9; ++b) {
+      if ((vals[i] >> b) & 1u) {
+        const int bit = bitBase + b;
+        out[bit >> 3] |= static_cast<uint8_t>(1u << (bit & 7));
+      }
+    }
+  }
+}
+
+void feedTemplates678(AlbertGearController& c, uint32_t t) {
+  uint8_t d[7]{};
+  for (uint8_t i = 0; i < 6; ++i) {
+    make0x678(i, 0, d);
+    c.onCanFrame(LogicalBus::Veh, 0x678, 7, d, t + i * 10);
+  }
+}
+
+void testConfigSerialization() {
+  Config cfg{};
+  cfg.enabled = true;
+  cfg.protocolMode = 2;
+  cfg.seatbeltSafetyEnabled = false;
+  cfg.brakeSafetyBypassEnabled = true;
+  cfg.shiftLimitPerBrake = 3;
+  cfg.maxSpeedKph = 5;
+  applySmoothPreset(cfg);
+  cfg.scrollEnabled = true;
+  cfg.scrollLeftPositiveAction = static_cast<uint8_t>(ScrollAction::ToggleDR);
+  cfg.uss.preset = static_cast<uint8_t>(UssPreset::Custom);
+  cfg.uss.sdiBlockMax = 75;
+  cfg.uss.sdiCautionMax = 135;
+  cfg.uss.minValidSdi = 4;
+  cfg.uss.radarBlockMaxRaw = 88;
+
+  uint8_t buf[sizeof(ConfigBlobV3)]{};
+  assert(encodeConfigBlob(cfg, buf, sizeof(buf)) == sizeof(ConfigBlobV3));
+
+  Config restored{};
+  assert(decodeConfigBlob(buf, sizeof(buf), restored));
+  assert(restored.enabled == true);
+  assert(restored.protocolMode == 2);
+  assert(restored.cooldownMs == 1000);
+  assert(restored.parkSteeringThresholdDeciDeg == 300);
+  assert(restored.driveReverseSteeringThresholdDeciDeg == 600);
+  assert(restored.obstacleSteeringThresholdDeciDeg == 300);
+  assert(restored.scrollLeftPositiveAction == static_cast<uint8_t>(ScrollAction::ToggleDR));
+  assert(restored.uss.sdiBlockMax == 75);
+  assert(restored.uss.sdiCautionMax == 135);
+  assert(restored.uss.minValidSdi == 4);
+  assert(restored.uss.radarBlockMaxRaw == 88);
+
+  buf[0] ^= 0xFF;
+  assert(!decodeConfigBlob(buf, sizeof(buf), restored));
+}
+
+void testSteeringAndSafetyGates() {
+  AlbertGearController ctrl;
+  Config cfg{};
+  cfg.enabled = true;
+  applySmoothPreset(cfg);
+  cfg.parkSteeringEnabled = true;
+  ctrl.setConfig(cfg);
+  ctrl.setEnvironment(true, false);
+
+  feedTemplates678(ctrl, 1000);
+  feedGear(ctrl, 1, 1060);  // P
+  feedSpeedCx100(ctrl, 50, 1060);
+  feedSpeedCx100(ctrl, 50, 1070);
+  feedBrake(ctrl, true, 1060);
+  feedBrake(ctrl, true, 1070);
+  feedBelt30a(ctrl, true, 1060);
+  feedBelt30a(ctrl, true, 1070);
+  feedSteer(ctrl, LogicalBus::Ch, 0, 1070);
+
+  TxFrameRequest tx{};
+  assert(!ctrl.tick(1070, tx));  // baseline captured at 0
+  feedSteer(ctrl, LogicalBus::Ch, 350, 1080);  // +35 deg left -> Drive
+  assert(ctrl.tick(1080, tx));
+  assert(tx.id == 0x678 && ((tx.data[1] >> 4) & 0x0F) == 4);
+
+  // Confirm via 0x118 D
+  feedGear(ctrl, 4, 1100);
+  assert(!ctrl.tick(1100, tx));
+  assert(ctrl.snapshot(1100).successCount == 1);
+}
+
+void testScrollCreditAndV12Uss() {
+  AlbertGearController ctrl;
+  Config cfg{};
+  cfg.enabled = true;
+  cfg.protocolMode = 2;
+  cfg.scrollEnabled = true;
+  cfg.scrollLeftPositiveAction = static_cast<uint8_t>(ScrollAction::ToggleDR);
+  cfg.scrollRightNegativeAction = static_cast<uint8_t>(ScrollAction::Park);
+  cfg.obstacleEnabled = true;
+  applyUssPreset(cfg.uss, static_cast<uint8_t>(UssPreset::Near));
+  ctrl.setConfig(cfg);
+  ctrl.setEnvironment(true, false);
+
+  uint8_t tpl[8]{};
+  make0x229(0, 0, tpl);
+  ctrl.onCanFrame(LogicalBus::Veh, 0x229, 8, tpl, 2000);
+  make0x229(1, 0, tpl);
+  ctrl.onCanFrame(LogicalBus::Veh, 0x229, 8, tpl, 2020);
+  feedBelt3a1(ctrl, true, 2000);
+  feedBelt3a1(ctrl, true, 2020);
+  feedSpeedCx100(ctrl, 0, 2000);
+  feedSpeedCx100(ctrl, 0, 2020);
+  feedBrake(ctrl, true, 2000);
+  feedBrake(ctrl, true, 2020);
+  feedGear(ctrl, 4, 2020);  // D
+  feedBrake(ctrl, false, 2040);  // Release brake, credit remains!
+
+  TxFrameRequest tx{};
+  assert(!ctrl.tick(2040, tx));
+  assert(ctrl.snapshot(2040).scrollBrakeAuthorized);
+
+  feedScroll(ctrl, 1, 0, 2050);  // Left Up -> Toggle D->R without holding brake
+  assert(ctrl.tick(2050, tx));
+  assert(tx.id == 0x229 && ((tx.data[1] >> 4) & 7) == 2);  // Reverse
+  assert(ctrl.snapshot(2050).scrollBrakeUsedCount == 1);
+  assert(!ctrl.snapshot(2050).scrollBrakeAuthorized);
+
+  feedGear(ctrl, 2, 2080);  // Confirm R
+  assert(!ctrl.tick(2080, tx));
+
+  // Unbuckled still allows Park via scroll!
+  feedBelt3a1(ctrl, false, 3100);
+  feedBrake(ctrl, true, 3100);
+  feedBrake(ctrl, true, 3110);
+  feedScroll(ctrl, 0, -1, 3120);  // Right Down -> Park
+  assert(ctrl.tick(3120, tx));
+  assert(tx.id == 0x229 && (tx.data[2] & 3) == 1);
+
+  // V12 USS front blocked + rear clear in D -> suggests R
+  feedBelt3a1(ctrl, true, 4500);
+  feedBelt3a1(ctrl, true, 4520);
+  feedGear(ctrl, 4, 4520);
+  feedBrake(ctrl, true, 4500);
+  feedBrake(ctrl, true, 4520);
+  uint8_t ussF[8]{}, ussR[8]{};
+  const uint16_t frontBlocked[6] = {40, 500, 500, 500, 500, 500};
+  const uint16_t rearClear[6] = {500, 500, 500, 500, 500, 500};
+  packUss(frontBlocked, ussF);
+  packUss(rearClear, ussR);
+  ctrl.onCanFrame(LogicalBus::Ch, 0x20E, 8, ussF, 4520);
+  ctrl.onCanFrame(LogicalBus::Ch, 0x22E, 8, ussR, 4520);
+  assert(ctrl.tick(4530, tx));
+  assert(tx.id == 0x229 && ((tx.data[1] >> 4) & 7) == 2);
+}
+
+}  // namespace
+
 int main() {
-  unsigned checks=0;
-  Template v13; fill678(v13,1000); uint8_t d[8]; memcpy(d,v13.data,8);
-  assert(editGear678(d,7,Target::Reverse)); assert(d[1]==0x24); assert(d[0]==sum8(d+1,6,0x7E)); ++checks;
-  memcpy(d,v13.data,8); assert(!editGear678(d,7,Target::None)); ++checks;
-
-  Template v12; fill229(v12,1000); memcpy(d,v12.data,8);
-  assert(editGear229(d,3,Target::Drive)); assert((d[1]>>4)==4); assert((d[1]&15)==4);
-  assert(d[0]==v12Checksum(4,4)); assert((d[2]&3)==0); ++checks;
-  d[0]^=1; assert(!validTemplate229(d,3)); ++checks;
-
-  BrakeEpochTracker brake; assert(brake.epoch()==0 && !brake.armed(true)); ++checks;
-  brake.update(true); assert(brake.epoch()==0 && !brake.armed(true)); ++checks;
-  brake.update(false); assert(brake.releaseSeen() && !brake.armed(false)); ++checks;
-  brake.update(true); assert(brake.epoch()==1 && brake.armed(true)); ++checks;
-  brake.update(true); assert(brake.epoch()==1 && brake.armed(true)); ++checks;
-  brake.update(false); brake.update(true); assert(brake.epoch()==2 && brake.armed(true)); ++checks;
-
-  TemplateObserver obs; uint8_t bad[8]={}; bad[0]=1; bad[1]=3;
-  obs.observe(1,0x229,3,false,false,bad,100); assert(!obs.v12.seen); ++checks;
-  for(uint32_t i=0;i<kTemplateMinCount;++i) obs.observe(0,0x229,3,false,false,v12.data,1000+i);
-  assert(obs.v12.count==kTemplateMinCount && templateReady(obs.v12,1100)); ++checks;
-
-  Config cfg=active229(); assert(gearshift::configValid(cfg)); ++checks;
-  assert(cfg.cooldownMs==200&&cfg.parkConfirmDeg==15&&
-         cfg.driveReverseConfirmDeg==30&&cfg.obstacleThresholdCm==60); ++checks;
-  cfg.obstacleThresholdCm=500; assert(!gearshift::configValid(cfg)); ++checks;
-  cfg.obstacleThresholdCm=100; assert(gearshift::configValid(cfg)); ++checks;
-  Decision decision{true,Target::Reverse,"TEST"};
-  SafetyInputs in=safe(); ExecutionEngine engine; TemplateObserver templates; fill229(templates.v12,1000);
-  in.brakeApply=0; auto blocked=engine.service(1000,true,in,cfg,decision,templates);
-  assert(!blocked.send && blocked.reason==Deny::BrakeInvalid); ++checks;
-  // Model Y Juniper reports driver state 2 with apply=0. Only that runtime
-  // profile clears brakeApplyRequired; a stale apply signal still fails closed.
-  in.brakeApplyRequired=false;
-  auto juniper=engine.service(1001,true,in,cfg,decision,templates);
-  assert(juniper.send && juniper.reason==Deny::Ready); ++checks; engine.reset();
-  in.brakeApply=-1; blocked=engine.service(1002,true,in,cfg,decision,templates);
-  assert(!blocked.send && blocked.reason==Deny::BrakeInvalid); ++checks;
-  in=safe(); in.buckle=0; cfg.requireSeatbelt=true;
-  blocked=engine.service(1000,true,in,cfg,decision,templates);
-  assert(blocked.reason==Deny::BuckleOff); ++checks;
-  cfg.requireSeatbelt=false;
-  blocked=engine.service(1000,true,in,cfg,decision,templates);
-  assert(blocked.send && blocked.reason==Deny::Ready); ++checks; engine.reset(); // disabled belt no longer blocks
-
-  in=safe(); auto sent=engine.service(1000,true,in,cfg,decision,templates);
-  assert(sent.send && sent.canId==0x229 && sent.dlc==3 && sent.reason==Deny::Ready); ++checks;
-  auto wait=engine.service(1010,true,in,cfg,decision,templates);
-  assert(!wait.send && wait.reason==Deny::WaitConfirm); ++checks;
-  in.gear=2; auto done=engine.service(1020,true,in,cfg,decision,templates);
-  assert(done.reason==Deny::ConfirmedSameGear && engine.state.state==ExecutionState::Confirmed); ++checks;
-  auto suppressed=engine.service(1030,true,in,cfg,decision,templates);
-  assert(!suppressed.send); ++checks;
-
-  in.gear=4; decision.target=Target::Reverse; ExecutionEngine timeout; TemplateObserver late=templates; fill229(late.v12,1000);
-  sent=timeout.service(1000,true,in,cfg,decision,late); assert(sent.send); ++checks;
-  auto timedOut=timeout.service(1000+kConfirmTimeoutMs+1,true,in,cfg,decision,late);
-  assert(timedOut.reason==Deny::ConfirmTimeout); ++checks;
-  auto noRetry=timeout.service(3000,true,in,cfg,decision,late);
-  assert(!noRetry.send); ++checks;
-
-  in.gear=4; decision.target=Target::Reverse; ++in.brakeEpoch;
-  fill229(late.v12,4002);
-  auto rearmed=timeout.service(4002,true,in,cfg,decision,late);
-  assert(rearmed.send && rearmed.target==Target::Reverse); ++checks;
-
-  ExecutionEngine chain; in.gear=4; decision.target=Target::Reverse;
-  sent=chain.service(1000,true,in,cfg,decision,templates); assert(sent.send); ++checks;
-  in.gear=2; done=chain.service(1010,true,in,cfg,decision,templates); assert(done.reason==Deny::ConfirmedSameGear); ++checks;
-  decision.target=Target::Drive;
-  auto sameBrakeReverse=chain.service(1100,true,in,cfg,decision,templates);
-  assert(!sameBrakeReverse.send && sameBrakeReverse.reason==Deny::BrakeActionUsed); ++checks;
-  fill229(templates.v12,2511);
-  auto noCooldownRearm=chain.service(1010+(cfg.cooldownMs>kRetryCooldownMs?cfg.cooldownMs:kRetryCooldownMs)+1,true,in,cfg,decision,templates);
-  assert(!noCooldownRearm.send && noCooldownRearm.reason==Deny::BrakeActionUsed); ++checks;
-  ++in.brakeEpoch;
-  auto newBrake=chain.service(2512,true,in,cfg,decision,templates);
-  assert(newBrake.send && newBrake.target==Target::Drive); ++checks;
-
-  // Returning to P under the same brake press cannot rearm. A release/press
-  // edge and cooldown are both required for the next P→R/P→D request.
-  in.gear=4; decision.target=Target::Reverse;
-  auto driveConfirmed=chain.service(2513,true,in,cfg,decision,templates);
-  assert(driveConfirmed.reason==Deny::ConfirmedSameGear); ++checks;
-  in.gear=1;
-  auto parkSameBrake=chain.service(2514,true,in,cfg,decision,templates);
-  assert(!parkSameBrake.send && parkSameBrake.reason==Deny::BrakeActionUsed); ++checks;
-  ++in.brakeEpoch; fill229(templates.v12,4014);
-  auto parkNewBrake=chain.service(4014,true,in,cfg,decision,templates);
-  assert(parkNewBrake.send && parkNewBrake.target==Target::Reverse); ++checks;
-
-  // Toggling execution off/on cannot bypass the consumed brake epoch.
-  in.gear=2; done=chain.service(4015,true,in,cfg,decision,templates); assert(done.reason==Deny::ConfirmedSameGear); ++checks;
-  decision.target=Target::Drive; cfg.enabled=false; chain.service(4016,true,in,cfg,decision,templates);
-  cfg.enabled=true; auto toggleBypass=chain.service(4017,true,in,cfg,decision,templates);
-  assert(!toggleBypass.send && toggleBypass.reason==Deny::BrakeActionUsed); ++checks;
-
-  // Invalid telemetry cannot manufacture another release/press edge.
-  brake.update(false,false);brake.update(true);assert(!brake.armed(true));++checks;
-  brake.update(false);brake.update(true);assert(brake.armed(true));++checks;
-  assert(strcmp(denyName(Deny::Ready),"READY")==0);++checks;
-  assert(strcmp(denyName(Deny::Disabled),"DISABLED")==0);++checks;
-  in=safe();cfg=active229();in.speedCentiKph=801;
-  assert(safetyDeny(in,cfg)==Deny::Moving);++checks;
-  in.speedCentiKph=1001;
-  assert(safetyDeny(in,cfg)==Deny::HardSpeedCut);++checks;
-  // Gear changes revoke the candidate; pending confirmation must still finish.
-  ExecutionEngine confirmWithoutCandidate;in=safe();fill229(templates.v12,5000);
-  assert(confirmWithoutCandidate.service(5000,true,in,cfg,decision,templates).send);++checks;
-  in.gear=static_cast<int>(decision.target);
-  auto confirmed=confirmWithoutCandidate.service(5010,true,in,cfg,Decision{},templates);
-  assert(confirmed.reason==Deny::ConfirmedSameGear&&confirmWithoutCandidate.state.confirmations==1);++checks;
-  // Brake-held manual steering may trigger after the press edge. It still
-  // consumes the same brake epoch and cannot issue a second request.
-  {ExecutionEngine heldAuthorize;TemplateObserver templatesHeld;in=safe();cfg=active229();
-    fill229(templatesHeld.v12,6000);in.brakeEdge=false;
-    Decision heldDecision{true,Target::Reverse,"DR_STEERING",true};
-    auto sent=heldAuthorize.service(6000,true,in,cfg,heldDecision,templatesHeld);
-    assert(sent.send&&heldAuthorize.state.brakeEpoch==in.brakeEpoch);++checks;
-    auto repeat=heldAuthorize.service(6010,true,in,cfg,heldDecision,templatesHeld);
-    assert(!repeat.send&&repeat.reason==Deny::WaitConfirm);++checks;
-  }
-  // A failed final gate cannot execute later during the same held pedal.
-  {ExecutionEngine held;TemplateObserver missing;in=safe();cfg=active229();
-    auto denied=held.service(6000,true,in,cfg,decision,missing);
-    assert(!denied.send&&denied.reason==Deny::TemplateMissing);++checks;
-    fill229(missing.v12,6010);in.brakeEdge=false;
-    denied=held.service(6010,true,in,cfg,decision,missing);
-    assert(!denied.send&&denied.reason==Deny::BrakeNotArmed);++checks;
-    ++in.brakeEpoch;in.brakeEdge=true;
-    assert(held.service(6020,true,in,cfg,decision,missing).send);++checks;
-  }
-  // The normal successful-action cooldown follows the user's 1000ms input.
-  {ExecutionEngine smooth;in=safe();cfg=active229();fill229(templates.v12,7000);
-    assert(smooth.service(7000,true,in,cfg,decision,templates).send);++checks;
-    in.gear=static_cast<int>(decision.target);
-    smooth.service(7010,true,in,cfg,{},templates);
-    in.gear=1;++in.brakeEpoch;fill229(templates.v12,8000);
-    assert(smooth.service(8000,true,in,cfg,decision,templates).send);++checks;
-  }
-  // All previous persisted record sizes migrate with safe new-field defaults.
-  {Config old=active229();old.steeringFallback=true;old.parkSteeringFallback=true;old.hardCutSpeedKph=12;
-    uint8_t bytes[22];serializeConfig(old,bytes);Config loaded;
-    assert(deserializeConfig(bytes,22,loaded)&&loaded.hardCutSpeedKph==12&&loaded.parkSteeringFallback);++checks;
-    assert(loaded.enabled);++checks;
-    bytes[0]=1;bytes[18]=bytes[19]=0;
-    assert(deserializeConfig(bytes,20,loaded)&&loaded.steeringFallback&&loaded.hardCutSpeedKph==10&&!loaded.parkSteeringFallback);++checks;
-    assert(!loaded.enabled);++checks;
-    bytes[17]=0;
-    assert(deserializeConfig(bytes,18,loaded)&&!loaded.steeringFallback);++checks;
-    bytes[15]=0;
-    assert(deserializeConfig(bytes,16,loaded)&&loaded.obstacleThresholdCm==60);++checks;
-    for(size_t size=0;size<16;++size){assert(!deserializeConfig(bytes,size,loaded));++checks;}
-    serializeConfig(old,bytes);bytes[18]=7;assert(!deserializeConfig(bytes,22,loaded));++checks;
-    serializeConfig(old,bytes);bytes[19]=2;assert(!deserializeConfig(bytes,22,loaded));++checks;
-    serializeConfig(old,bytes);bytes[5]=3;assert(!deserializeConfig(bytes,22,loaded));++checks;
-    assert(!deserializeConfig(nullptr,22,loaded));++checks;
-    serializeConfig(old,bytes);bytes[0]=1;
-    assert(deserializeConfig(bytes,22,loaded)&&!loaded.enabled&&loaded.parkSteeringFallback);++checks;
-    serializeConfig(old,bytes);assert(!deserializeConfig(bytes,20,loaded));++checks;
-  }
-  printf("PASS: %u gear-shift encoder/template/interlock/one-shot checks; one request per brake press, no D/R loop\n",checks);
+  testConfigSerialization();
+  testSteeringAndSafetyGates();
+  testScrollCreditAndV12Uss();
+  std::cout << "PASS: Albert gear_shift_pure tests\n";
+  return 0;
 }
