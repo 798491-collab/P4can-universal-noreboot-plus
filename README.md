@@ -119,10 +119,15 @@ Heartfelt thanks to the authors and contributors of the two source projects that
 If this open-source firmware helped your build, feel free to buy the maintainer a coffee! / 如果这个开源固件帮到了你，欢迎请作者喝杯咖啡：
 
 <div align="center">
-  <a href="https://buymeacoffee.com/victorhall6055" target="_blank">
-    <img src="https://img.shields.io/badge/Buy%20Me%20A%20Coffee-Sponsor%20%2F%20%E8%B5%9E%E5%8A%A9-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me A Coffee" />
-  </a>
+  <p>
+    <strong>海外支持 / International (PayPal / Card)</strong><br/>
+    <a href="https://buymeacoffee.com/victorhall6055" target="_blank">
+      <img src="https://img.shields.io/badge/Buy%20Me%20A%20Coffee-Sponsor%20%2F%20%E8%B5%9E%E5%8A%A9-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me A Coffee" width="280" />
+    </a>
+  </p>
+  <br/>
+  <p>
+    <strong>国内扫码 / WeChat & Alipay</strong><br/>
+    <img src="docs/images/sponsor.jpg" alt="Sponsor QR Code / 赞赏码" width="280" />
+  </p>
 </div>
-<p align="center">
-  <img src="docs/images/sponsor.jpg" alt="Sponsor QR Code / 赞赏码" width="320" />
-</p>
