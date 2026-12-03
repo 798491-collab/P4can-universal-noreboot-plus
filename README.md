@@ -121,16 +121,13 @@ If this open-source firmware helped your build, feel free to buy the maintainer 
 <table align="center">
   <tr>
     <td align="center" width="300">
-      <strong>🌍 International / 海外支持</strong><br/><br/>
       <a href="https://buymeacoffee.com/victorhall6055" target="_blank">
-        <img src="https://img.shields.io/badge/Buy%20Me%20A%20Coffee-Sponsor-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me A Coffee" width="240" />
       </a>
       <br/><br/>
       <sub>Credit Card / Apple Pay / Google Pay</sub>
     </td>
+    <td align="center" width="300">
+      <img src="docs/images/sponsor.jpg" alt="Sponsor QR Code / 赞赏码" width="220" />
+    </td>
   </tr>
 </table>
-    <strong>国内扫码 / WeChat & Alipay</strong><br/>
-    <img src="docs/images/sponsor.jpg" alt="Sponsor QR Code / 赞赏码" width="280" />
-  </p>
-</div>
