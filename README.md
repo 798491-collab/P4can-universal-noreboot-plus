@@ -117,7 +117,9 @@ Heartfelt thanks to the authors and contributors of the two source projects that
 ## Support / 赞赏支持
 
 If this open-source firmware helped your build, feel free to buy the maintainer a coffee! / 如果这个开源固件帮到了你，欢迎请作者喝杯咖啡：
-
+<p align="center">
+  [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-Sponsor%20%2F%20%E8%B5%9E%E5%8A%A9-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/victorhall6055)
+</p>
 <p align="center">
   <img src="docs/images/sponsor.jpg" alt="Sponsor QR Code / 赞赏码" width="320" />
 </p>
