@@ -128,10 +128,6 @@ If this open-source firmware helped your build, feel free to buy the maintainer 
       <br/><br/>
       <sub>Credit Card / Apple Pay / Google Pay</sub>
     </td>
-    <td align="center" width="300">
-      <strong>🇨🇳 国内扫码赞赏</strong><br/><br/>
-      <img src="docs/images/sponsor.jpg" alt="Sponsor QR Code / 赞赏码" width="220" />
-    </td>
   </tr>
 </table>
     <strong>国内扫码 / WeChat & Alipay</strong><br/>
